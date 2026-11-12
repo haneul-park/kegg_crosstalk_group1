@@ -146,13 +146,104 @@ def read_links(links):
 
 ###############################################################################################
 ###############################################################################################
-#Judy Wang Contributions (Task B)
+# Judy Wang Contributions (Task B)
 ###############################################################################################
 ###############################################################################################
-#Hani Park Contributions (Task C)
+# Hani Park Contributions (Task C)
+
+# Task 4 - Top genes 
+def rank_genes(merged):
+    """
+    Save KEGG_gene_rank.csv with GENE_ID, GENE_SYMBOL, NUMBER_OF_PATHWAYS, RANK, largest first. 
+    Equal numbers share a rank (1, 2, 2, 4); for the top 4, break ties by symbol. 
+    """
+    # Count unique pathways for each gene
+    gene_pathway_counts = (merged.groupby(
+        ["gene_id", "gene_name"])["pathway_id"].nunique().reset_index(name = "NUMBER_OF_PATHWAYS")
+    )
+
+    # Sort genes by pathway count (descending) and gene symbol (ascending)
+    gene_pathway_counts = gene_pathway_counts.sort_values(
+        by = ["NUMBER_OF_PATHWAYS", "gene_name"], 
+        ascending = [False, True]
+    ).reset_index(drop=True)
+
+    # Assign ranks (1, 2, 2, 4)
+    gene_pathway_counts["RANK"] = gene_pathway_counts["NUMBER_OF_PATHWAYS"].rank(
+        ascending = False, method = "min"
+    ).astype(int)
+
+    # Rename and reorder columns
+    gene_pathway_counts = gene_pathway_counts.rename(
+        columns = {"gene_id" : "GENE_ID", "gene_name" : "GENE_SYMBOL"}
+    )
+    
+    gene_pathway_counts = gene_pathway_counts[["GENE_ID", "GENE_SYMBOL", "NUMBER_OF_PATHWAYS", "RANK"]]
+
+    # Save CSV and return DataFrame
+    gene_pathway_counts.to_csv("data/KEGG_gene_rank.csv", index = False)
+    print(f"\nSuccessfully saved 'KEGG_gene_rank.csv'.")
+
+    return gene_pathway_counts
+
+
+def common_pathways(pathways_of, ranked_genes, n_top=4):
+    """
+    Find the pathways that all the top 4 genes are in (if none, the top 3, then the top 2); 
+    save the genes and the pathways to KEGG_top_genes_common_pathways.txt.
+    """
+    for n in range(n_top, 1, -1):
+        # Select the top n genes
+        top_genes = ranked_genes.head(n)["GENE_ID"]
+
+        # Initialize common pathways using the first gene
+        common_pathway = set(pathways_of[top_genes.iloc[0]])
+
+        # Find pathways shared by all selected genes
+        for gene in top_genes:
+            gene_pathways = pathways_of[gene]
+            common_pathway = common_pathway.intersection(gene_pathways)
+
+        # Stop if common pathways are found
+        if common_pathway:
+            break
+
+    # Save selected genes and common pathways to TXT
+    with open("data/KEGG_top_genes_common_pathways.txt", "w") as f:
+        f.write(f"Top {len(top_genes)} Genes:\n")
+
+        for gene in top_genes:
+            symbol = ranked_genes.loc[ranked_genes["GENE_ID"] == gene, "GENE_SYMBOL"].iloc[0]
+            f.write(f"{gene} ({symbol})\n")
+
+        f.write("\nCommon Pathways:\n")
+
+        if common_pathway:
+            for pathway in sorted(common_pathway):
+                f.write(f"{pathway}\n")
+                
+        else:
+            f.write("No common pathways found.\n")
+
+    print("\nSuccessfully saved 'KEGG_top_genes_common_pathways.txt'.")
+
+    return list(top_genes), sorted(common_pathway)
+
+
+
+# Task 5 - Plot
+'''
+A Venn diagram of the pathways of the top 3 genes (matplotlib-venn, venn3).
+Save KEGG_top3_genes_venn.png.
+'''
+
+def plot_venn3(contents, path):
+    pass
+
+
 ###############################################################################################
 ###############################################################################################
-# Main 
+# Main
 def main():
     """
     """
@@ -173,6 +264,28 @@ def main():
 
     if df_main.empty:
         raise ValueError(f"{df_main} Part A failure. Check this section for relevant errors.")  #Makes it easier to let you guys know if I need to fix something :) 
+
+  
+# Part B:
+
+
+# Part C: Top genes and plotting
+    # Remove overview pathways
+    df_main = df_main[~df_main["pathway_id"].str[3:].astype(int).between(1100, 1399)].copy()
+
+    # Rank genes and display the top 5
+    ranked_genes = rank_genes(df_main)
+    print("\nTop 5 Ranked Genes:")
+    print(ranked_genes.head(5)) 
+
+    # Create gene-to-pathway dictionary
+    pathways_of = df_main.groupby("gene_id")["pathway_id"].apply(set).to_dict()
+
+    # Find and save common pathways
+    top_genes, common = common_pathways(pathways_of, ranked_genes)
+
+    print("\nSelected Genes:", top_genes)
+    print("Common Pathways:", common)
 
 if __name__ == "__main__":
     main()
