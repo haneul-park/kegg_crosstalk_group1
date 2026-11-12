@@ -3,7 +3,11 @@
 import urllib.request
 from pathlib import Path
 import pandas as pd
+import matplotlib.pyplot as plt
 ###############################################################################################
+# Additional dependency (not included in bioinf575 environment)
+# conda install -c conda-forge matplotlib-venn
+from matplotlib_venn import venn3
 ###############################################################################################
 # Ian McCue Contributions (Task A)
 
@@ -230,15 +234,32 @@ def common_pathways(pathways_of, ranked_genes, n_top=4):
     return list(top_genes), sorted(common_pathway)
 
 
-
 # Task 5 - Plot
-'''
-A Venn diagram of the pathways of the top 3 genes (matplotlib-venn, venn3).
-Save KEGG_top3_genes_venn.png.
-'''
-
 def plot_venn3(contents, path):
-    pass
+    """
+    A Venn diagram of the pathways of the top 3 genes (matplotlib-venn, venn3).
+    Save KEGG_top3_genes_venn.png.
+    """
+    plt.figure(figsize = (7,7))
+
+    # Create a Venn diagram
+    venn3(subsets = list(contents.values()),
+          set_labels = list(contents.keys()),
+          set_colors = ("#FFED29", "#FFB7D5", "#4292C6"),
+          alpha = 0.8
+    )
+
+    # Figure
+    plt.suptitle(
+        "KEGG Pathways Overlap Among the Top 3 Genes",
+        fontsize = 13,
+        fontweight = "bold"
+    )
+
+    plt.savefig(path, dpi = 500, bbox_inches = "tight")
+    plt.close()
+
+    print("\nSuccessfully saved 'KEGG_top3_genes_venn.png'.")
 
 
 ###############################################################################################
@@ -286,6 +307,19 @@ def main():
 
     print("\nSelected Genes:", top_genes)
     print("Common Pathways:", common)
+
+    # Select the top 3 genes and map each gene symbol to its set of pathways
+    top3_genes = ranked_genes.head(3)
+    contents = {}
+
+    for index, row in top3_genes.iterrows():
+        gene_id = row["GENE_ID"]
+        gene_symbol = row["GENE_SYMBOL"]
+        contents[gene_symbol] = pathways_of[gene_id]
+
+    # Generate and save the Venn diagram figure
+    plot_venn3(contents, "data/KEGG_top3_genes_venn.png")
+
 
 if __name__ == "__main__":
     main()
