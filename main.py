@@ -160,6 +160,13 @@ def rank_genes(merged):
     """
     Save KEGG_gene_rank.csv with GENE_ID, GENE_SYMBOL, NUMBER_OF_PATHWAYS, RANK, largest first. 
     Equal numbers share a rank (1, 2, 2, 4); for the top 4, break ties by symbol. 
+
+    Input:
+        merged (pd.DataFrame): Merged KEGG data containing gene_id, gene_name, and pathway_id.
+
+    Output:
+        gene_pathway_counts (pd.DataFrame): Gene rankings with GENE_ID, GENE_SYMBOL, NUMBER_OF_PATHWAYS, and RANK.
+        Saves KEGG_gene_rank.csv.
     """
     # Count unique pathways for each gene
     gene_pathway_counts = (merged.groupby(
@@ -195,6 +202,16 @@ def common_pathways(pathways_of, ranked_genes, n_top=4):
     """
     Find the pathways that all the top 4 genes are in (if none, the top 3, then the top 2); 
     save the genes and the pathways to KEGG_top_genes_common_pathways.txt.
+
+    Input:
+        pathways_of (dict): Maps gene IDs to sets of pathway IDs.
+        ranked_genes (pd.DataFrame): Gene ranking results returned by rank_genes().
+        n_top (int): Initial number of top genes to consider. Default is 4.
+
+    Output:
+        top_genes (list): Selected gene IDs.
+        common_pathway (list): Shared pathway IDs.
+        Saves KEGG_top_genes_common_pathways.txt.
     """
     for n in range(n_top, 1, -1):
         # Select the top n genes
@@ -239,6 +256,13 @@ def plot_venn3(contents, path):
     """
     A Venn diagram of the pathways of the top 3 genes (matplotlib-venn, venn3).
     Save KEGG_top3_genes_venn.png.
+
+    Input:
+        contents (dict): Maps gene symbols to sets of pathway IDs.
+        path (str): Path to save the Venn diagram.
+
+    Output:
+        None: Saves KEGG_top3_genes_venn.png.
     """
     plt.figure(figsize = (7,7))
 
@@ -260,6 +284,119 @@ def plot_venn3(contents, path):
     plt.close()
 
     print("\nSuccessfully saved 'KEGG_top3_genes_venn.png'.")
+
+
+###############################################################################################
+###############################################################################################
+# Individual Features
+
+# Ian McCue 
+
+
+
+# Judy Wang
+
+
+
+# Hani Park 
+"""
+Research Question:
+How do KEGG pathway overlap rankings differ between raw shared gene counts and the Jaccard index,
+and which pathway pairs show the greatest discrepancies?
+
+
+Background:
+KEGG pathways vary significantly in size, which can influence rankings based on the absolute number of shared genes.
+Larger pathways may rank highly simply because they contain more genes, potentially masking smaller pathways with a high proportion of shared genes.
+
+The Jaccard index is defined as the size of the intersection of two sets divided by the size of their union, providing a measure of relative gene set similarity.
+J(A , B) = |A ∩ B| / |A ∪ B|
+
+By comparing pathway overlap rankings based on raw shared gene counts and the Jaccard index, 
+this analysis aims to investigate how the choice of similarity measure affects the ranking of KEGG pathway pairs.
+Additionally, pathway pairs will be classified into four groups based on high and low raw overlap and Jaccard index to distinct patterns of pathway overlap.
+
+
+Functions are developed below.
+"""
+def calculate_jaccard(genes_a, genes_b):
+    """
+    Calculate the Jaccard index between two gene sets. 
+
+    Input: 
+        genes_a (set): Gene IDs belonging to pathway A.
+        genes_b (set): Gene IDs belonging to pathway B.
+
+    Output:
+        float: Jaccard index between the two gene sets.    
+    """
+    pass
+
+
+def rank_pathways_by_jaccard(pathway_genes):
+    """
+    Use the calculate_jaccard function to get Jaccard indices for all pathway pairs
+    and rank them in descending order. 
+    Get rid of hsa01100 – hsa01399 pathways as we did before.
+
+    Input: 
+        pathway_genes (dict): Maps pathway IDs to sets of gene IDs. 
+
+    Output:
+        jaccard_df (pd.DataFrame): Pathway pairs ranked by Jaccard index, 
+        containing pathway IDs, shared gene counts, Jaccard indices, and Jaccard ranks.
+    """
+    pass
+
+
+def compare_overlap_rankings(raw_overlap_df, jaccard_df):
+    """
+    Compare pathway pair rankings based on raw shared gene counts and Jaccard indices.
+
+    Input:
+        raw_overlap_df (pd.DataFrame): Pathway pairs ranked by the number of shared genes (Task 3)
+        jaccard_df (pd.DataFrame): Pathway pairs ranked by Jaccard index.
+
+    Output:
+        comparison_df (pd.DataFrame):  Pathway pairs with raw overlap ranks, Jaccard ranks, and rank differences.
+    """
+    pass
+
+
+def classify_overlap_pairs(comparison_df):
+    """
+    Classify pathway pairs into four groups based on raw shared gene counts and Jaccard indices.
+    High values are defined as the top 25% of pathway pairs for each metric.
+
+    Input:
+        comparison_df (pd.DataFrame): Pathway pairs with raw shared gene counts, Jaccard indices, and rankings.
+
+    Output:
+        classified_df (pd.DataFrame): Pathway pairs assigned to one of four categories:
+            - High Raw / High Jaccard
+            - High Raw / Low Jaccard
+            - Low Raw / High Jaccard
+            - Low Raw / Low Jaccard
+    """
+    pass
+
+
+def plot_comparison(classified_df, output_dir):
+    """
+    Visualize differences between raw overlap and Jaccard index for KEGG pathway pairs.
+
+    Create two scatter plots:
+        1. Raw overlap rank vs. Jaccard rank.
+        2. Raw shared gene count vs. Jaccard index, with four High/Low categories.
+
+    Input:
+        classified_df (pd.DataFrame): Pathway pairs with overlap metrics, rankings, and categories.
+        output_dir (str): Directory to save the figures.
+
+    Output:
+        None
+    """
+    pass
 
 
 ###############################################################################################
