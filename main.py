@@ -151,6 +151,130 @@ def read_links(links):
 ###############################################################################################
 ###############################################################################################
 # Judy Wang Contributions (Task B)
+
+
+from itertools import combinations
+
+def sets_by(merged, key, values):
+    """
+    Group a DataFrame by key and return a dictionary of sets.
+
+    Parameters:
+    merged (pd.DataFrame): DataFrame containing KEGG data.
+    key (str): Column to group by.
+    values (str): Column containing values to collect.
+
+    Returns:
+    dict: Dictionary mapping each key (pathway) to a set of values (genes).
+    """
+
+    # removing rows with missing values
+    merged = merged.dropna(subset=[key, values])
+
+    # grouping by key and collecting values into sets
+    grouped = merged.groupby(key)[values].apply(set)
+
+    return grouped.to_dict()
+
+
+def shared_genes(genes_of):
+    """
+    Find pairs of pathways that share at least one gene.
+
+    Parameters:
+    genes_of (dict): Dictionary mapping pathway IDs to gene sets.
+
+    Returns:
+    dict: Dictionary mapping pathway pairs to shared gene sets.
+    """
+
+    pairs = {}
+
+    # generating all unique pairs of pathways
+    for pathway1, pathway2 in combinations(sorted(genes_of), 2):
+
+        # finding genes shared by both pathways
+        overlap = genes_of[pathway1] & genes_of[pathway2]
+
+        # keeping pairs with at least one shared gene
+        if len(overlap) != 0:
+            pairs[(pathway1, pathway2)] = overlap
+
+    return pairs
+
+
+def crosstalk_table(pairs, names):
+    """
+    Create a DataFrame summarizing overlapping genes between pathways.
+
+    Parameters:
+    pairs (dict): Dictionary mapping pathway pairs to shared genes.
+    names (dict): Dictionary mapping pathway IDs to pathway names.
+
+    Returns:
+    pd.DataFrame: Crosstalk table sorted by number of overlapping genes.
+    """
+
+    rows = []
+
+    # looping through each pair of pathways
+    for (pathway1, pathway2), genes in pairs.items():
+
+        # adding pathway information and overlapping genes
+        rows.append({
+            "PATHWAY_ID1": pathway1,
+            "PATHWAY_NAME1": names.get(pathway1, ""),
+            "PATHWAY_ID2": pathway2,
+            "PATHWAY_NAME2": names.get(pathway2, ""),
+            "NUMBER_OF_OVERLAPPING_GENES": len(genes),
+            "LIST_OF_OVERLAPPING_GENES": ";".join(sorted(genes))
+        })
+
+    # converting rows into a DataFrame
+    df = pd.DataFrame(rows, columns=[
+        "PATHWAY_ID1",
+        "PATHWAY_NAME1",
+        "PATHWAY_ID2",
+        "PATHWAY_NAME2",
+        "NUMBER_OF_OVERLAPPING_GENES",
+        "LIST_OF_OVERLAPPING_GENES"
+    ])
+
+    # sorting by decreasing number of overlapping genes
+    df = df.sort_values(
+        by=["NUMBER_OF_OVERLAPPING_GENES", "PATHWAY_ID1", "PATHWAY_ID2"],
+        ascending=[False, True, True]
+    )
+
+    return df.reset_index(drop=True)
+
+
+def is_overview(pathway_id):
+    """
+    Check whether a pathway is an overview pathway.
+
+    Overview pathways have IDs from hsa01100 to hsa01399.
+
+    Parameters:
+    pathway_id (str): KEGG pathway ID.
+
+    Returns:
+    bool: True if overview pathway, False otherwise.
+    """
+
+    # removing the hsa prefix
+    if not pathway_id.startswith("hsa"):
+        return False
+
+    number = pathway_id[3:]
+
+    # checking whether the ID is in the overview range
+    if not number.isdigit():
+        return False
+
+    return 1100 <= int(number) <= 1399
+
+
 ###############################################################################################
 ###############################################################################################
 # Hani Park Contributions (Task C)
@@ -425,6 +549,54 @@ def main():
 
   
 # Part B:
+
+    
+    ## identifying overlapping genes between pathways
+
+    # creating a dictionary of pathway names
+    pathway_names = read_pathways(files["pathways"])
+
+    # grouping genes by pathway
+    genes_of = sets_by(df_main, "pathway_id", "gene_name")
+
+    # finding pairs of pathways with overlapping genes
+    pairs = shared_genes(genes_of)
+
+    # creating the crosstalk table
+    df_crosstalk = crosstalk_table(pairs, pathway_names)
+
+    # saving the results
+    df_crosstalk.to_csv("data/KEGG_crosstalk.csv", index=False)
+
+    print("\nTask 2 - Crosstalk table")
+    print(df_crosstalk.head())
+    print("Number of pathway pairs:", len(df_crosstalk))
+
+
+    ## removing overview pathways
+
+    # keeping only pathways that are not overview pathways
+    df_filtered = df_main[
+        ~df_main["pathway_id"].apply(is_overview)
+    ]
+
+    # grouping genes by pathway again
+    genes_of_filtered = sets_by(
+        df_filtered, "pathway_id", "gene_name"
+    )
+
+    # finding overlapping genes after filtering
+    pairs_filtered = shared_genes(genes_of_filtered)
+
+    # creating the filtered crosstalk table
+    df_crosstalk_filtered = crosstalk_table(
+        pairs_filtered, pathway_names
+    )
+
+    # saving the filtered results
+    df_crosstalk_filtered.to_csv(
+        "data/KEGG_crosstalk_no_overview.csv", index=False
+    )
 
 
 # Part C: Top genes and plotting
