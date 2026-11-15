@@ -415,7 +415,93 @@ def plot_venn3(contents, path):
 # Individual Features
 
 # Ian McCue 
+"""
+Research Question: What metabolic genes across all disease categories acts a signalling hubs?
 
+Background: Certain genes play larger roles than other in a multitude of diseases. Understanding which candidates play a larger role across disease types 
+is vital knowledge for pan-therapeutic strategies in the clinic. A signalling hub in the KEGG dataset is defined as the combination of links per metabolic pathway and disease pathway, 
+mathemtically defined as the multiplicative sum of the number of pathways in both sets.  Computing and ranking the number of genes by total links produces an indexable list of all major genes 
+and their potential as broad treatment avenues for all known KEGG disease signalling pathways. 
+"""
+
+def gene_link_rank(df_filtered):
+    """
+    Create dictionaries for metab pathways, disease pathways
+    Use Judy's is_overview = true 
+    Check for NAs in gene name
+    FOR gene_symbol, pathway_id 
+        get gene name from df 
+        get pathway id from df 
+        IF pathway id is hsa00(metab) or hsa01 (disase)
+            add to metab pathways dict using set 
+        ELIF pathway id is has05
+            add to diseae pathway dict using set 
+        
+    merged_df = find shared genes metab pathway & disease pathway 
+    create linked_gene_list dictionary 
+
+    FOR gene_symbol in merged_df
+        metab link count = # of metab pathway per gene symbol
+        disease link count = # of disease pathway per gene symbol
+        to linked_gene_list append
+            gene name : gene_symbol
+            metab pathway link : metab link count
+            disease path link : disease link count
+            Link stregnth : metab link count * disease link count 
+        
+    crate gene_link_df via dictionary tp pd df
+    gene_link_df = gene_link_df.sorted
+        by link strength , descinding
+        reset index after sort 
+    return gene_link_df 
+
+    """
+    pass
+
+
+def gene_link_rank_test:
+"""
+Test function that makes sure the math is working and overviews are not double counter
+math_and_value_df = pd.DataFrame(
+    [
+    ["Gene1" : "hsa0123"]
+    ["Gene1" : "hsa0123"] #### duplicate, don't count
+    ["Gene1" : "hsa01456"]
+    ["Gene1" : "hsa05678"]
+    ["Gene1" : "hsa05910"]
+    ["Gene2" : "hsa01123"] #### overview, don't count
+    ["Gene2" : "hsa010123"]
+    ["Gene2" : "hsa01456"]
+    ["Gene2" : "hsa05123"]
+    ["Gene2" : "hsa05456"]
+    ["Gene2" : "hsa05789"]
+    ["Gene 3 : "has01234"]
+    [NA" : hsa 00123]
+    ["Gene4" : "NA"]
+    ],
+    columns  = gene name, pathway id
+)
+
+df1 = gene_link_rank(math_and_value_ df)
+
+assert(df[gene_symbol] == ["Gene1, Gene2"])
+assert(df[link strength] == [6,4])
+
+"""
+pass
+
+"""
+in main()
+
+gene_link_rank_test()
+ranked_df = rank_disease_metabolism_genes(df_filtered)
+    ranked_df.to_csv("data/ranked KEGG genes links to metabolism.csv", index=False)
+    print("Top 5 Disease-Metabolism Linkage Genes:")
+    print(df_ranked.head(5))
+
+
+
+"""
 
 
 # Judy Wang
