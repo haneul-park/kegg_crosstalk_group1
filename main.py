@@ -506,6 +506,55 @@ ranked_df = rank_disease_metabolism_genes(df_filtered)
 
 # Judy Wang
 
+"""
+Research Question:
+Which KEGG pathways are part of the same groups based on their shared genes and which groups contain the largest number of pathways?
+
+Background:
+KEGG pathways often share genes meaning that different biological processes may be interconnected. The original analysis finds pairs 
+of pathways that share genes but does not look at how multiple pathways are connected within larger networks.
+I will represent KEGG pathways as a network with each pathway represented by a note and with an edge that connects two pathways if they 
+share at least 5 genes. We will exclude overview pathways (hsa01100-hsa01399).
+I will implement breadth-first search (BFS) to identify connected components, or groups of pathways that are connected directly or 
+indirectly. I will then compare our results with NetworkX to validate the implementation.
+"""
+
+
+def build_pathway_network(pairs, min_shared=5):
+    """
+    Build a network of KEGG pathways based on shared genes.
+
+    Input:
+        pairs (dict): Maps pathway pairs to sets of shared genes.
+        min_shared (int): Minimum shared genes required for an edge.
+
+    Output:
+        network (dict): Maps each pathway ID to a set of connected pathway IDs.
+    """
+    pass
+
+
+def find_connected_components(network):
+    """
+    Identify connected groups of pathways using BFS.
+
+    Input:
+        network (dict): Maps each pathway to its connected pathways.
+
+    Output:
+        components (list): List of sets of pathway IDs, sorted by group size (largest first).
+
+    """
+    pass
+
+
+def test_pathway_network():
+    """
+    Test the pathway network and BFS implementation.
+
+    """
+    pass
+
 
 
 # Hani Park 
