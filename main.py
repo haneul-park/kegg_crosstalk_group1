@@ -414,94 +414,128 @@ def plot_venn3(contents, path):
 ###############################################################################################
 # Individual Features
 
-# Ian McCue 
+# Ian McCue
 """
-Research Question: What metabolic genes across all disease categories acts a signalling hubs?
+Research Question: What metabolic genes across all disease categories act as signalling hubs?
 
-Background: Certain genes play larger roles than other in a multitude of diseases. Understanding which candidates play a larger role across disease types 
-is vital knowledge for pan-therapeutic strategies in the clinic. A signalling hub in the KEGG dataset is defined as the combination of links per metabolic pathway and disease pathway, 
-mathemtically defined as the multiplicative sum of the number of pathways in both sets.  Computing and ranking the number of genes by total links produces an indexable list of all major genes 
-and their potential as broad treatment avenues for all known KEGG disease signalling pathways. 
+Background: Certain genes play larger roles than others in a multitude of diseases. Understanding which candidates play a larger role across disease types
+is vital knowledge for pan-therapeutic strategies in the clinic. A signalling hub in the KEGG dataset is defined as the combination of links per metabolic pathway and disease pathway,
+mathematically defined as the multiplicative sum of the number of pathways in both sets. Computing and ranking the number of genes by total links produces an indexable list of all major genes
+and their potential as broad treatment avenues for all known KEGG disease signalling pathways.
+
+AI Disclaimer: Google Gemini was employed in consultation of this idea's relvance and adherence to project insturctions, in addition to coding support for syntax and debugging. Outputs were checked by prompts
+requesting explanation of strategy choice and alternatives. 
 """
+
 
 def gene_link_rank(df_filtered):
     """
-    Create dictionaries for metab pathways, disease pathways
-    Use Judy's is_overview = true 
-    Check for NAs in gene name
-    FOR gene_symbol, pathway_id 
-        get gene name from df 
-        get pathway id from df 
-        IF pathway id is hsa00(metab) or hsa01 (disase)
-            add to metab pathways dict using set 
-        ELIF pathway id is has05
-            add to diseae pathway dict using set 
-        
-    merged_df = find shared genes metab pathway & disease pathway 
-    create linked_gene_list dictionary 
-
-    FOR gene_symbol in merged_df
-        metab link count = # of metab pathway per gene symbol
-        disease link count = # of disease pathway per gene symbol
-        to linked_gene_list append
-            gene name : gene_symbol
-            metab pathway link : metab link count
-            disease path link : disease link count
-            Link stregnth : metab link count * disease link count 
-        
-    crate gene_link_df via dictionary tp pd df
-    gene_link_df = gene_link_df.sorted
-        by link strength , descinding
-        reset index after sort 
-    return gene_link_df 
-
+    Score and rank genes linking disease (hsa05*) and metabolic (hsa00*/hsa01*) pathways.
+    Link strength is the multiplicative product of unique metabolic and disease pathways per gene.
+    Return a csv of genes with the most links between both pathways that lists disease pathways with most links in descending order. 
     """
-    pass
+    metab_pathways = {}
+    disease_pathways = {}
+    pathway_labels = {}
+
+    has_pathway_names = "pathway_name" in df_filtered.columns
+    pathway_names_col = (
+        df_filtered["pathway_name"]
+        if has_pathway_names
+        else [None] * len(df_filtered)
+    )
+
+    for gene_symbol, pathway_id, pathway_name in zip(
+        df_filtered["gene_name"],
+        df_filtered["pathway_id"],
+        pathway_names_col,
+    ):
+        if pd.isna(gene_symbol) or pd.isna(pathway_id):
+            continue
+        if not gene_symbol or is_overview(pathway_id):
+            continue
+
+        if pathway_id not in pathway_labels:
+            if has_pathway_names and pd.notna(pathway_name):
+                clean_name = str(pathway_name).replace(" - Homo sapiens (human)", "")
+                pathway_labels[pathway_id] = f"{pathway_id} ({clean_name})"
+            else:
+                pathway_labels[pathway_id] = pathway_id
+
+        if pathway_id.startswith(("hsa00", "hsa01")):
+            metab_pathways.setdefault(gene_symbol, set()).add(pathway_id)
+        elif pathway_id.startswith("hsa05"):
+            disease_pathways.setdefault(gene_symbol, set()).add(pathway_id)
+
+    shared_genes = metab_pathways.keys() & disease_pathways.keys()
+
+    disease_hub_counts = {}
+    for gene_symbol in shared_genes:
+        for pid in disease_pathways[gene_symbol]:
+            disease_hub_counts[pid] = disease_hub_counts.get(pid, 0) + 1
+
+    linked_gene_list = {
+        "gene_symbol": [],
+        "metab_pathway_link": [],
+        "disease_pathway_link": [],
+        "link_strength": [],
+        "disease_pathways": [],
+    }
+
+    for gene_symbol in shared_genes:
+        metab_link_count = len(metab_pathways[gene_symbol])
+        disease_link_count = len(disease_pathways[gene_symbol])
+
+        sorted_disease_pids = sorted(
+            disease_pathways[gene_symbol],
+            key=lambda pid: (-disease_hub_counts[pid], pid),
+        )
+        disease_list_str = "; ".join(
+            pathway_labels[pid] for pid in sorted_disease_pids
+        )
+
+        linked_gene_list["gene_symbol"].append(gene_symbol)
+        linked_gene_list["metab_pathway_link"].append(metab_link_count)
+        linked_gene_list["disease_pathway_link"].append(disease_link_count)
+        linked_gene_list["link_strength"].append(metab_link_count * disease_link_count)
+        linked_gene_list["disease_pathways"].append(disease_list_str)
+
+    gene_link_df = pd.DataFrame(linked_gene_list)
+    gene_link_df = gene_link_df.sort_values(
+        by=["link_strength", "gene_symbol"],
+        ascending=[False, True],
+    ).reset_index(drop=True)
+
+    return gene_link_df
 
 
-def gene_link_rank_test:
-"""
-Test function that makes sure the math is working and overviews are not double counter
-math_and_value_df = pd.DataFrame(
-    [
-    ["Gene1" : "hsa0123"]
-    ["Gene1" : "hsa0123"] #### duplicate, don't count
-    ["Gene1" : "hsa01456"]
-    ["Gene1" : "hsa05678"]
-    ["Gene1" : "hsa05910"]
-    ["Gene2" : "hsa01123"] #### overview, don't count
-    ["Gene2" : "hsa010123"]
-    ["Gene2" : "hsa01456"]
-    ["Gene2" : "hsa05123"]
-    ["Gene2" : "hsa05456"]
-    ["Gene2" : "hsa05789"]
-    ["Gene 3 : "has01234"]
-    [NA" : hsa 00123]
-    ["Gene4" : "NA"]
-    ],
-    columns  = gene name, pathway id
-)
+def gene_link_rank_test():
+    """Verify link strength math, deduplication, overview exclusion, and NA filtering."""
+    math_and_value_df = pd.DataFrame(
+        [
+            ["Gene1", "hsa00123"],
+            ["Gene1", "hsa00123"],  # duplicate, don't count
+            ["Gene1", "hsa00456"],
+            ["Gene1", "hsa05678"],
+            ["Gene1", "hsa05910"],
+            ["Gene2", "hsa01123"],  # overview (01100-01399), don't count
+            ["Gene2", "hsa01023"],
+            ["Gene2", "hsa00456"],
+            ["Gene2", "hsa05123"],
+            ["Gene2", "hsa05456"],
+            ["Gene2", "hsa05789"],
+            ["Gene3", "hsa00123"],  # single-category only, exclude
+            [None, "hsa00123"],     # missing gene name, exclude
+            ["Gene4", None],        # missing pathway id, exclude
+        ],
+        columns=["gene_name", "pathway_id"],
+    )
 
-df1 = gene_link_rank(math_and_value_ df)
+    df1 = gene_link_rank(math_and_value_df)
 
-assert(df[gene_symbol] == ["Gene1, Gene2"])
-assert(df[link strength] == [6,4])
+    assert list(df1["gene_symbol"]) == ["Gene2", "Gene1"]
+    assert list(df1["link_strength"]) == [6, 4]
 
-"""
-pass
-
-"""
-in main()
-
-gene_link_rank_test()
-ranked_df = rank_disease_metabolism_genes(df_filtered)
-    ranked_df.to_csv("data/ranked KEGG genes links to metabolism.csv", index=False)
-    print("Top 5 Disease-Metabolism Linkage Genes:")
-    print(df_ranked.head(5))
-
-
-
-"""
 
 
 # Judy Wang
@@ -764,6 +798,14 @@ def main():
     # Generate and save the Venn diagram figure
     plot_venn3(contents, "data/KEGG_top3_genes_venn.png")
 
+# FEATURES -------------------------------------------------------
+# Ian McCue
+    gene_link_rank_test()
+    ranked_df = gene_link_rank(df_filtered)
+    ranked_df.to_csv("data/ranked KEGG genes links to metabolism.csv", index=False)
+
+    print("\nTop 5 Disease-Metabolism Linkage Genes:")
+    print(ranked_df.head(5))
 
 if __name__ == "__main__":
     main()
