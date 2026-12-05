@@ -549,26 +549,53 @@ KEGG pathways often share genes meaning that different biological processes may 
 of pathways that share genes but does not look at how multiple pathways are connected within larger networks.
 I will represent KEGG pathways as a network with each pathway represented by a note and with an edge that connects two pathways if they 
 share at least 5 genes. We will exclude overview pathways (hsa01100-hsa01399).
-I will implement breadth-first search (BFS) to identify connected components, or groups of pathways that are connected directly or 
+I will implement breadth-first search (BFS) to identify connected groups, or groups of pathways that are connected directly or 
 indirectly. I will then compare our results with NetworkX to validate the implementation.
 """
 
+from collections import deque
+import networkx as nx
 
-def build_pathway_network(pairs, min_shared=5):
+def build_pathway_network(pairs, min_shared = 5, pathways = None):
     """
     Build a network of KEGG pathways based on shared genes.
 
     Input:
         pairs (dict): Maps pathway pairs to sets of shared genes.
         min_shared (int): Minimum shared genes required for an edge.
+        pathways (iterable): All pathway IDs to include as nodes, including isolated pathways.
 
     Output:
         network (dict): Maps each pathway ID to a set of connected pathway IDs.
     """
-    pass
+    network = {}
+
+    # adding all non-overview pathways as nodes
+    if pathways is not None:
+        for pathway in pathways:
+            if not is_overview(pathway):
+                network[pathway] = set()
+
+    # looping through each pair of pathways
+    for (pathway1, pathway2), genes in pairs.items():
+
+        # excluding overview pathways
+        if is_overview(pathway1) or is_overview(pathway2):
+            continue
+
+        # adding pathways to the network
+        network.setdefault(pathway1, set())
+        network.setdefault(pathway2, set())
+
+        # connecting pathways that share at least 5 genes
+        if len(genes) >= min_shared:
+            network[pathway1].add(pathway2)
+            network[pathway2].add(pathway1)
+
+    return network
 
 
-def find_connected_components(network):
+def find_connected_groups(network):
     """
     Identify connected groups of pathways using BFS.
 
@@ -576,10 +603,43 @@ def find_connected_components(network):
         network (dict): Maps each pathway to its connected pathways.
 
     Output:
-        components (list): List of sets of pathway IDs, sorted by group size (largest first).
+        groups (list): List of sets of pathway IDs, sorted by group size (largest first).
 
     """
-    pass
+    visited = set()
+    groups = []
+
+    # looping through all pathways in the network
+    for pathway in network:
+
+        # skipping pathways that have already been visited
+        if pathway in visited:
+            continue
+
+        group = set()
+        queue = deque([pathway])
+        visited.add(pathway)
+
+        # performing breadth-first search
+        while queue:
+
+            current = queue.popleft()
+            group.add(current)
+
+            # visiting all neighboring pathways
+            for neighbor in network[current]:
+
+                if neighbor not in visited:
+                    visited.add(neighbor)
+                    queue.append(neighbor)
+
+        # saving the connected group
+        groups.append(group)
+
+    # sorting groups from largest to smallest
+    groups.sort(key=len, reverse=True)
+
+    return groups
 
 
 def test_pathway_network():
@@ -587,8 +647,61 @@ def test_pathway_network():
     Test the pathway network and BFS implementation.
 
     """
-    pass
+    # creating example pathway pairs
+    pairs = {
+        ("hsa00010", "hsa00020"): {"A", "B", "C", "D", "E"},
+        ("hsa00020", "hsa00030"): {"A", "B", "C", "D", "E", "F"},
+        ("hsa00030", "hsa00040"): {"A", "B"},
+        ("hsa00040", "hsa00050"): {"A", "B", "C", "D", "E"},
+        ("hsa00010", "hsa01100"): {"A", "B", "C", "D", "E"}
+    }
 
+    pathways = {
+        "hsa00010", "hsa00020", "hsa00030",
+        "hsa00040", "hsa00050", "hsa00060",
+        "hsa01100"
+    }
+
+    # building the network
+    network = build_pathway_network(
+        pairs, min_shared=5, pathways=pathways
+    )
+
+    # testing whether edges are correctly created
+    assert network["hsa00010"] == {"hsa00020"}
+
+    assert network["hsa00020"] == {
+        "hsa00010", "hsa00030"
+    }
+
+    # testing whether overview pathways are excluded
+    assert "hsa01100" not in network
+
+    # testing whether isolated pathways are included
+    assert network["hsa00060"] == set()
+
+    # finding connected groups using BFS
+    groups = find_connected_groups(network)
+
+    # expected connected groups
+    expected = [
+        {"hsa00010", "hsa00020", "hsa00030"},
+        {"hsa00040", "hsa00050"},
+        {"hsa00060"}
+    ]
+
+    assert groups == expected
+
+    # comparing the results with NetworkX
+    graph = nx.Graph(network)
+
+    nx_groups = list(nx.connected_components(graph))
+
+    assert {frozenset(c) for c in groups} == {
+        frozenset(c) for c in nx_groups
+    }
+
+    print("All pathway network tests passed.")
 
 
 # Hani Park 
@@ -806,6 +919,61 @@ def main():
 
     print("\nTop 5 Disease-Metabolism Linkage Genes:")
     print(ranked_df.head(5))
+
+
+# Judy Wang
+    test_pathway_network()
+
+    # building the network without overview pathways
+    network = build_pathway_network(
+        pairs_filtered,
+        min_shared=5,
+        pathways=genes_of_filtered.keys()
+    )
+
+    # finding connected groups
+    groups = find_connected_groups(network)
+
+    # validating BFS results with NetworkX
+    graph = nx.Graph(network)
+    nx_groups = list(nx.connected_components(graph))
+
+    assert {frozenset(c) for c in groups} == {
+        frozenset(c) for c in nx_groups
+    }
+
+    print("\nBFS results match NetworkX.")
+
+    # summarizing the network
+    print("\nKEGG Pathway Network Analysis")
+    print("Number of pathways:", len(network))
+    print("Number of edges:", graph.number_of_edges())
+    print("Number of connected groups:", len(groups))
+
+    # displaying the largest connected groups
+    print("\nTop 5 largest connected groups:")
+
+    for i, group in enumerate(groups[:5], start=1):
+        print(f"Group {i}: {len(group)} pathways")
+
+    # creating a table of connected groups
+    rows = []
+
+    for i, group in enumerate(groups, start=1):
+        for pathway in sorted(group):
+            rows.append({
+                "GROUP_ID": i,
+                "GROUP_SIZE": len(group),
+                "PATHWAY_ID": pathway,
+                "PATHWAY_NAME": pathway_names.get(pathway, "")
+            })
+
+    df_groups = pd.DataFrame(rows)
+
+    # saving connected group results
+    df_groups.to_csv(
+        "data/KEGG_pathway_groups.csv", index=False
+    )
 
 if __name__ == "__main__":
     main()
