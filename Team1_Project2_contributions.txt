@@ -5,12 +5,12 @@ About one page in all.
 
 Team:     1
 Project:  Project 2
-Members:  Hani Park, Judy Wang, Ian McCue,
+Members:  Hani Park, Judy Wang, Ian McCue
 
 
 TEAM ANSWERS (the last task of your project page, 2-3 sentences each)
-a. The pathways sharing the most genes are Alzheimer disease - Homo sapiens (human) and Pathways of neurodegeneration - multiple diseases - Homo sapiens (human). Removing the overview maps does not influence this result, as none of the top pathways involved overview maps. 
-b. <...>
+a. The pathways sharing the most genes are Alzheimer disease - Homo sapiens (human) and Pathways of neurodegeneration - multiple diseases - Homo sapiens (human), with 337 overlapping genes. Removing the overview maps does not influence this result, as none of the top pathways involve overview maps. 
+b. The top four genes are MAPK1 and MAPK3 (121 pathways each) and PIK3CA and PIK3CB (110 pathways each). MAPK1 and MAPK3 are involved in MAPK/ERK signaling, while PIK3CA and PIK3CB are involved in PI3K-Akt signaling. Their common pathways are primarily related to signal transduction and the regulation of cell growth, proliferation, and survival.
 
 
 MEMBER: Ian McCue   
@@ -38,11 +38,12 @@ Reflection (1-2 sentences each):
 3. A question you would answer next:  <...>
 Sources and AI:  <code you adapted (link), AI tools you used and for what, or "none">
 
-MEMBER: <name>                    (one block for each member)
-Feature question:  <one sentence>
-Feature answer:    <2-3 sentences: what your result shows, and one limit>
+############################################################
+MEMBER: Hani Park                  (one block for each member)
+Feature question: How do KEGG pathway overlap rankings differ between raw shared gene counts and the Jaccard index, and which pathway pairs show the greatest discrepancies?
+Feature answer: Among 23,163 pathway pairs, 1,602 showed high raw overlap but low Jaccard similarity, while 1,274 showed low raw overlap but high Jaccard similarity, demonstrating that the choice of similarity metric can substantially affect pathway rankings. For example, phenylalanine metabolism and phenylalanine, tyrosine, and tryptophan biosynthesis ranked 14,374th by raw overlap but 78th by the Jaccard index, despite sharing only six genes. One limitation is that gene set similarity does not necessarily reflect functional interactions between biological pathways.
 Reflection (1-2 sentences each):
-1. The hardest problem in your code, and how you solved it:  <...>
-2. What you learned:  <...>
-3. A question you would answer next:  <...>
-Sources and AI:  <code you adapted (link), AI tools you used and for what, or "none">
+1. The hardest problem in your code, and how you solved it: The hardest part was organizing the code to avoid hard-coding and determining which operations should be included in main() versus separate functions, while also ensuring compatibility with other team members' code. I addressed this by defining configuration variables at the beginning of the script, passing them as function arguments where appropriate, and coordinating with my teammates to maintain a consistent code structure and workflow.
+2. What you learned: I learned how to write more flexible and reusable code that can accommodate different inputs and parameter values rather than being limited to a specific use case. I also learned how modular code design makes it easier to modify and extend a program without rewriting its core logic.
+3. A question you would answer next: I would like to investigate whether pathway pairs with high Jaccard similarity also exhibit similar gene expression patterns under different biological conditions.
+Sources and AI: I used ChatGPT to troubleshoot coding error, improve code organization, and develop test cases to validate my functions. I also used it to review my code for consistency with the project rubric.
