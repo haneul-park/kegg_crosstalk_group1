@@ -533,35 +533,6 @@ def gene_link_rank(df_filtered):
     return gene_link_df
 
 
-def gene_link_rank_test():
-    """Verify link strength math, deduplication, overview exclusion, and NA filtering."""
-    math_and_value_df = pd.DataFrame(
-        [
-            ["Gene1", "hsa00123"],
-            ["Gene1", "hsa00123"],  # duplicate, don't count
-            ["Gene1", "hsa00456"],
-            ["Gene1", "hsa05678"],
-            ["Gene1", "hsa05910"],
-            ["Gene2", "hsa01123"],  # overview (01100-01399), don't count
-            ["Gene2", "hsa01023"],
-            ["Gene2", "hsa00456"],
-            ["Gene2", "hsa05123"],
-            ["Gene2", "hsa05456"],
-            ["Gene2", "hsa05789"],
-            ["Gene3", "hsa00123"],  # single-category only, exclude
-            [None, "hsa00123"],     # missing gene name, exclude
-            ["Gene4", None],        # missing pathway id, exclude
-        ],
-        columns=["gene_name", "pathway_id"],
-    )
-
-    df1 = gene_link_rank(math_and_value_df)
-
-    assert list(df1["gene_symbol"]) == ["Gene2", "Gene1"]
-    assert list(df1["link_strength"]) == [6, 4]
-
-
-
 # Judy Wang
 
 """
@@ -853,7 +824,7 @@ def main():
 
 
 # Part A: Data download and merging
-    files = download_kegg("data") 
+    files = download_kegg(data_dir) 
 
     pathways_dict = read_pathways(files["pathways"])
     genes_dict = read_genes(files["genes"])
@@ -865,7 +836,7 @@ def main():
     df_main = links_df[["gene_id", "gene_name", "pathway_id", "pathway_name"]]
 
     print(df_main.head())  #Quick Sanity check 
-    df_main.to_csv("data/kegg_master.csv", index=False) #Full data frame is sometimes easier to visualize than the terminal 
+    df_main.to_csv(out_dir / "kegg_master.csv", index=False) #Full data frame is sometimes easier to visualize than the terminal 
 
     if df_main.empty:
         raise ValueError(f"{df_main} Part A failure. Check this section for relevant errors.")  #Makes it easier to let you guys know if I need to fix something :) 
@@ -972,9 +943,8 @@ def main():
 
 # FEATURES -------------------------------------------------------
 # Ian McCue
-    gene_link_rank_test()
     ranked_df = gene_link_rank(df_filtered)
-    ranked_df.to_csv("data/ranked KEGG genes links to metabolism.csv", index=False)
+    ranked_df.to_csv(out_dir / "ranked_KEGG_genes_links_to_metabolism.csv", index=False)
 
     print("\nTop 5 Disease-Metabolism Linkage Genes:")
     print(ranked_df.head(5))
@@ -1012,7 +982,33 @@ def main():
 
 # TEST FUNCTIONS -------------------------------------------------------
 
+# Ian McCue - Required Tasks
+def test_gene_link_rank():
+    """Verify link strength math, deduplication, overview exclusion, and NA filtering."""
+    math_and_value_df = pd.DataFrame(
+        [
+            ["Gene1", "hsa00123"],
+            ["Gene1", "hsa00123"],  # duplicate, don't count
+            ["Gene1", "hsa00456"],
+            ["Gene1", "hsa05678"],
+            ["Gene1", "hsa05910"],
+            ["Gene2", "hsa01123"],  # overview (01100-01399), don't count
+            ["Gene2", "hsa01023"],
+            ["Gene2", "hsa00456"],
+            ["Gene2", "hsa05123"],
+            ["Gene2", "hsa05456"],
+            ["Gene2", "hsa05789"],
+            ["Gene3", "hsa00123"],  # single-category only, exclude
+            [None, "hsa00123"],     # missing gene name, exclude
+            ["Gene4", None],        # missing pathway id, exclude
+        ],
+        columns=["gene_name", "pathway_id"],
+    )
 
+    df1 = gene_link_rank(math_and_value_df)
+
+    assert list(df1["gene_symbol"]) == ["Gene2", "Gene1"]
+    assert list(df1["link_strength"]) == [6, 4]
 # Hani Park - Required Tasks
 def test_rank_genes(tmp_path):
     """
