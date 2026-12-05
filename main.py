@@ -7,7 +7,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 ###############################################################################################
 # Additional dependency (not included in bioinf575 environment)
-# conda install -c conda-forge matplotlib-venn
+# conda install -c conda-forge matplotlib-venn networkx
 from matplotlib_venn import venn3
 ###############################################################################################
 # Configuration variables - Tasks 4 & 5 (instead of hard-coding)
@@ -542,7 +542,7 @@ Which KEGG pathways are part of the same groups based on their shared genes and 
 Background:
 KEGG pathways often share genes meaning that different biological processes may be interconnected. The original analysis finds pairs 
 of pathways that share genes but does not look at how multiple pathways are connected within larger networks.
-I will represent KEGG pathways as a network with each pathway represented by a note and with an edge that connects two pathways if they 
+I will represent KEGG pathways as a network with each pathway represented by a node and with an edge that connects two pathways if they 
 share at least 5 genes. We will exclude overview pathways (hsa01100-hsa01399).
 I will implement breadth-first search (BFS) to identify connected groups, or groups of pathways that are connected directly or 
 indirectly. I will then compare our results with NetworkX to validate the implementation.
@@ -635,68 +635,6 @@ def find_connected_groups(network):
     groups.sort(key=len, reverse=True)
 
     return groups
-
-
-def test_pathway_network():
-    """
-    Test the pathway network and BFS implementation.
-
-    """
-    # creating example pathway pairs
-    pairs = {
-        ("hsa00010", "hsa00020"): {"A", "B", "C", "D", "E"},
-        ("hsa00020", "hsa00030"): {"A", "B", "C", "D", "E", "F"},
-        ("hsa00030", "hsa00040"): {"A", "B"},
-        ("hsa00040", "hsa00050"): {"A", "B", "C", "D", "E"},
-        ("hsa00010", "hsa01100"): {"A", "B", "C", "D", "E"}
-    }
-
-    pathways = {
-        "hsa00010", "hsa00020", "hsa00030",
-        "hsa00040", "hsa00050", "hsa00060",
-        "hsa01100"
-    }
-
-    # building the network
-    network = build_pathway_network(
-        pairs, min_shared=5, pathways=pathways
-    )
-
-    # testing whether edges are correctly created
-    assert network["hsa00010"] == {"hsa00020"}
-
-    assert network["hsa00020"] == {
-        "hsa00010", "hsa00030"
-    }
-
-    # testing whether overview pathways are excluded
-    assert "hsa01100" not in network
-
-    # testing whether isolated pathways are included
-    assert network["hsa00060"] == set()
-
-    # finding connected groups using BFS
-    groups = find_connected_groups(network)
-
-    # expected connected groups
-    expected = [
-        {"hsa00010", "hsa00020", "hsa00030"},
-        {"hsa00040", "hsa00050"},
-        {"hsa00060"}
-    ]
-
-    assert groups == expected
-
-    # comparing the results with NetworkX
-    graph = nx.Graph(network)
-
-    nx_groups = list(nx.connected_components(graph))
-
-    assert {frozenset(c) for c in groups} == {
-        frozenset(c) for c in nx_groups
-    }
-
-    print("All pathway network tests passed.")
 
 
 # Hani Park 
@@ -973,7 +911,7 @@ def main():
     df_crosstalk = crosstalk_table(pairs, pathway_names)
 
     # saving the results
-    df_crosstalk.to_csv("data/KEGG_crosstalk.csv", index=False)
+    df_crosstalk.to_csv(out_dir/"KEGG_crosstalk.csv", index=False)
 
     print("\nTask 2 - Crosstalk table")
     print(df_crosstalk.head())
@@ -1002,7 +940,7 @@ def main():
 
     # saving the filtered results
     df_crosstalk_filtered.to_csv(
-        "data/KEGG_crosstalk_no_overview.csv", index=False
+        out_dir/"KEGG_crosstalk_no_overview.csv", index=False
     )
 
 
@@ -1064,7 +1002,6 @@ def main():
 
 
 # Judy Wang
-    test_pathway_network()
 
     # building the network without overview pathways
     network = build_pathway_network(
@@ -1114,7 +1051,7 @@ def main():
 
     # saving connected group results
     df_groups.to_csv(
-        "data/KEGG_pathway_groups.csv", index=False
+        out_dir/"KEGG_pathway_groups.csv", index=False
     )
 
 # Hani Park - Individual Feature
@@ -1175,6 +1112,154 @@ def test_gene_link_rank():
 
     assert list(df1["gene_symbol"]) == ["Gene2", "Gene1"]
     assert list(df1["link_strength"]) == [6, 4]
+
+# Judy Wang - Required Tasks
+def test_sets_by():
+    """
+    Test grouping genes by pathway and removing duplicates.
+
+    """
+    merged = pd.DataFrame({
+        "pathway_id": ["P1", "P1", "P1", "P2", "P2"],
+        "gene_name": ["A", "B", "A", "B", "C"]
+    })
+
+    result = sets_by(merged, "pathway_id", "gene_name")
+
+    assert result == {
+        "P1": {"A", "B"},
+        "P2": {"B", "C"}
+    }
+
+
+def test_shared_genes():
+    """
+    Test identification of shared genes between unique pathway pairs.
+
+    """
+    genes_of = {
+        "P1": {"A", "B", "C"},
+        "P2": {"B", "C", "D"},
+        "P3": {"E"}
+    }
+
+    result = shared_genes(genes_of)
+
+    assert result == {
+        ("P1", "P2"): {"B", "C"}
+    }
+
+
+def test_crosstalk_table():
+    """
+    Test overlapping gene counts, gene ordering, and pathway pair ranking.
+
+    """
+    pairs = {
+        ("P1", "P3"): {"A"},
+        ("P1", "P2"): {"C", "A", "B"}
+    }
+
+    names = {
+        "P1": "Pathway 1",
+        "P2": "Pathway 2",
+        "P3": "Pathway 3"
+    }
+
+    result = crosstalk_table(pairs, names)
+
+    assert list(result.columns) == [
+        "PATHWAY_ID1",
+        "PATHWAY_NAME1",
+        "PATHWAY_ID2",
+        "PATHWAY_NAME2",
+        "NUMBER_OF_OVERLAPPING_GENES",
+        "LIST_OF_OVERLAPPING_GENES"
+    ]
+
+    assert list(result["NUMBER_OF_OVERLAPPING_GENES"]) == [3, 1]
+    assert list(result["LIST_OF_OVERLAPPING_GENES"]) == ["A;B;C", "A"]
+    assert list(result["PATHWAY_ID2"]) == ["P2", "P3"]
+    assert list(result["PATHWAY_NAME2"]) == ["Pathway 2", "Pathway 3"]
+
+
+def test_is_overview():
+    """
+    Test identification of overview pathways and boundary cases.
+
+    """
+    assert is_overview("hsa01100")
+    assert is_overview("hsa01200")
+    assert is_overview("hsa01399")
+
+    assert not is_overview("hsa01099")
+    assert not is_overview("hsa01400")
+    assert not is_overview("hsa00010")
+    assert not is_overview("invalid")
+
+
+# Judy Wang - Individual Feature
+def test_pathway_network():
+    """
+    Test the pathway network and BFS implementation.
+
+    """
+    # creating example pathway pairs
+    pairs = {
+        ("hsa00010", "hsa00020"): {"A", "B", "C", "D", "E"},
+        ("hsa00020", "hsa00030"): {"A", "B", "C", "D", "E", "F"},
+        ("hsa00030", "hsa00040"): {"A", "B"},
+        ("hsa00040", "hsa00050"): {"A", "B", "C", "D", "E"},
+        ("hsa00010", "hsa01100"): {"A", "B", "C", "D", "E"}
+    }
+
+    pathways = {
+        "hsa00010", "hsa00020", "hsa00030",
+        "hsa00040", "hsa00050", "hsa00060",
+        "hsa01100"
+    }
+
+    # building the network
+    network = build_pathway_network(
+        pairs, min_shared=5, pathways=pathways
+    )
+
+    # testing whether edges are correctly created
+    assert network["hsa00010"] == {"hsa00020"}
+
+    assert network["hsa00020"] == {
+        "hsa00010", "hsa00030"
+    }
+
+    # testing whether overview pathways are excluded
+    assert "hsa01100" not in network
+
+    # testing whether isolated pathways are included
+    assert network["hsa00060"] == set()
+
+    # finding connected groups using BFS
+    groups = find_connected_groups(network)
+
+    # expected connected groups
+    expected = [
+        {"hsa00010", "hsa00020", "hsa00030"},
+        {"hsa00040", "hsa00050"},
+        {"hsa00060"}
+    ]
+
+    assert groups == expected
+
+    # comparing the results with NetworkX
+    graph = nx.Graph(network)
+
+    nx_groups = list(nx.connected_components(graph))
+
+    assert {frozenset(c) for c in groups} == {
+        frozenset(c) for c in nx_groups
+    }
+
+    print("All pathway network tests passed.")
+
 # Hani Park - Required Tasks
 def test_rank_genes(tmp_path):
     """
