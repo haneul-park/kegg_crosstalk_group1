@@ -9,8 +9,8 @@ Members:  Hani Park, Judy Wang, Ian McCue
 
 
 TEAM ANSWERS (the last task of your project page, 2-3 sentences each)
-a. The pathways sharing the most genes are Alzheimer disease - Homo sapiens (human) and Pathways of neurodegeneration - multiple diseases - Homo sapiens (human), with 337 overlapping genes. Removing the overview maps does not influence this result, as none of the top pathways involve overview maps. 
-b. The top four genes are MAPK1 and MAPK3 (121 pathways each) and PIK3CA and PIK3CB (110 pathways each). MAPK1 and MAPK3 are involved in MAPK/ERK signaling, while PIK3CA and PIK3CB are involved in PI3K-Akt signaling. Their common pathways are primarily related to signal transduction and the regulation of cell growth, proliferation, and survival.
+a. The pathways sharing the most genes are Alzheimer disease - Homo sapiens (human) and Pathways of neurodegeneration - multiple diseases - Homo sapiens (human), with 337 overlapping genes. Removing the overview maps does not influence this result, as none of the top pathways involve overview maps. However, removing the overview maps removes 653 pathway pairs (23,816 to 23,163) because overview maps such as hsa01100 (Metabolic pathways) share genes with a large number of other pathways.
+b. The top four genes are MAPK1 and MAPK3 (121 pathways each) and PIK3CA and PIK3CB (110 pathways each). MAPK1 and MAPK3 are involved in MAPK/ERK signaling, while PIK3CA and PIK3CB are involved in PI3K-Akt signaling. Their 86 common pathways are primarily related to signal transduction pathways (eg. PI3K-Akt, Ras) and disease pathways (38 of the 86, including 22 cancer pathways) which makes sense because of their roles in the regulation of cell growth, proliferation, and survival.
 
 
 MEMBER: Ian McCue   
@@ -32,15 +32,15 @@ Sources and AI:  I used Google Gemini to translate my pseudocode into Python and
 MEMBER: Judy Wang
 Feature question: Which KEGG pathways are part of the same groups based on their shared genes and which groups contain the largest number of pathways?
 Feature answer:
-I used a threshold of a least five shared genes and identified 21 connected groups among 364 KEGG pathways after excluding overview pathways. The largest group contained 343 pathways (94.2%) which suggests that most KEGG pathways are directly or indirectly connected through shared genes. One limitation is that the 5 shared genes threshold is arbitrary so changing it could affect the number and sizes of the connected groups.
+I used a threshold of at least five shared genes and identified 21 connected groups among 364 KEGG pathways after excluding overview pathways. The largest group contained 343 pathways (94.2%), the second largest only 2, and the remaining 19 pathways were not connected to any other pathway. This suggests that most KEGG pathways are directly or indirectly connected through shared genes, probably because genes like MAPK1 and MAPK3 appear in 121 pathways each. One limitation is that the 5 shared genes threshold, though suggested by the project, is not based on biology, so changing it could affect the number and sizes of the connected groups.
 Reflection (1-2 sentences each):
-1. The hardest problem in your code, and how you solved it: The hardest part was implementing breadth-first search to identify connected groups without counting the same pathways multiple times. I solved this by using a set to keep track of which pathways I had already counted so that each pathway would only be counted once.
+1. The hardest problem in your code, and how you solved it: The hardest part was implementing breadth-first search to identify connected groups without counting the same pathways multiple times. I solved this by using a set to keep track of which pathways I had already visited so that each pathway would only be counted once.
 
 2. What you learned: I learned how to use networks to represent pathways and how to use breadth-first search to find groups of interconnected pathways. I also learned how to compare my results to those from NetworkX.
 
-3. A question you would answer next:  A potential question could be how the minimum number of shared genes required to connect two pathways affect the number and sizes of the connected groups. I used 5 here but it would interesting to see what the results would be with other thresholds.
+3. A question you would answer next:  A potential question could be how the minimum number of shared genes required to connect two pathways affects the number and sizes of the connected groups. I used 5 here but it would be interesting to see what the results would be with other thresholds.
 
-Sources and AI: I used ChatGPT to help develop my breadth-first search implementation, create test cases, and debug code. I also used it to help understand breadth-first search and how to use NetworkX to validate my results.
+Sources and AI: I used Claude to help clarify pseudocode and motivation for my feature question. I also used ChatGPT to help develop my breadth-first search implementation, create test cases, and debug code. I also used it to help understand breadth-first search and how to use NetworkX to validate my results.
 
 ############################################################
 MEMBER: Hani Park                  (one block for each member)

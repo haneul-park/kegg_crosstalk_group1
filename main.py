@@ -3,12 +3,15 @@
 import urllib.request
 import sys
 from pathlib import Path
+from itertools import combinations
+from collections import deque
 import pandas as pd
 import matplotlib.pyplot as plt
 ###############################################################################################
 # Additional dependency (not included in bioinf575 environment)
 # conda install -c conda-forge matplotlib-venn networkx
 from matplotlib_venn import venn3
+import networkx as nx
 ###############################################################################################
 # Configuration variables - Tasks 4 & 5 (instead of hard-coding)
 # Hani Park
@@ -25,7 +28,28 @@ OVERLAP_CATEGORIES_FILENAME = "KEGG_overlap_categories.png"
 
 OVERLAP_QUANTILE = 0.75
 
+# Configuration variables - Task B and feature (instead of hard-coding)
+# Judy Wang
+CROSSTALK_FILENAME = "KEGG_crosstalk.csv"
+CROSSTALK_NO_OVERVIEW_FILENAME = "KEGG_crosstalk_no_overview.csv"
+PATHWAY_GROUPS_FILENAME = "KEGG_pathway_groups.csv"
 
+# Column names of the crosstalk table, in output order
+CROSSTALK_COLUMNS = (
+    "PATHWAY_ID1",
+    "PATHWAY_NAME1",
+    "PATHWAY_ID2",
+    "PATHWAY_NAME2",
+    "NUMBER_OF_OVERLAPPING_GENES",
+    "LIST_OF_OVERLAPPING_GENES",
+)
+
+# KEGG overview pathways are numbered hsa01100 - hsa01399 (project instructions)
+OVERVIEW_MIN = 1100
+OVERVIEW_MAX = 1399
+
+# Minimum number of shared genes for two pathways to be connected in the network (feature)
+MIN_SHARED_GENES = 5
 
 # Ian McCue Contributions (Task A)
 
@@ -171,19 +195,22 @@ def read_links(links):
 # Judy Wang Contributions (Task B)
 
 
-from itertools import combinations
-
 def sets_by(merged, key, values):
     """
     Group a DataFrame by key and return a dictionary of sets.
 
-    Parameters:
+    Input:
     merged (pd.DataFrame): DataFrame containing KEGG data.
     key (str): Column to group by.
     values (str): Column containing values to collect.
 
-    Returns:
+    Output:
     dict: Dictionary mapping each key (pathway) to a set of values (genes).
+
+    Example:
+    rows (P1, A), (P1, B), (P1, A), (P2, B) -> {"P1": {"A", "B"}, "P2": {"B"}}
+
+    Author: Judy Wang
     """
 
     # removing rows with missing values
@@ -199,98 +226,102 @@ def shared_genes(genes_of):
     """
     Find pairs of pathways that share at least one gene.
 
-    Parameters:
+    Input:
     genes_of (dict): Dictionary mapping pathway IDs to gene sets.
 
-    Returns:
+    Output:
     dict: Dictionary mapping pathway pairs to shared gene sets.
+
+    Example:
+    {"P1": {A, B, C}, "P2": {B, C, D}, "P3": {E}} -> {("P1", "P2"): {B, C}}
+
+    Author: Judy Wang
     """
-
-    pairs = {}
-
-    # generating all unique pairs of pathways
-    for pathway1, pathway2 in combinations(sorted(genes_of), 2):
-
-        # finding genes shared by both pathways
-        overlap = genes_of[pathway1] & genes_of[pathway2]
-
-        # keeping pairs with at least one shared gene
-        if len(overlap) != 0:
-            pairs[(pathway1, pathway2)] = overlap
-
-    return pairs
+    # finding shared genes for every unique pair of pathways (sorted so each pair only appears once)
+    # and keeping pairs with at least one shared gene
+    return {
+        (pathway1, pathway2): overlap
+        for pathway1, pathway2 in combinations(sorted(genes_of), 2)
+        if (overlap := genes_of[pathway1] & genes_of[pathway2])
+    }
 
 
-def crosstalk_table(pairs, names):
+def crosstalk_table(pairs, names, columns=CROSSTALK_COLUMNS, gene_sep=";"):
     """
     Create a DataFrame summarizing overlapping genes between pathways.
 
-    Parameters:
+    Input:
     pairs (dict): Dictionary mapping pathway pairs to shared genes.
     names (dict): Dictionary mapping pathway IDs to pathway names.
+    columns (sequence of 6 str): Output column names, in this order: pathway ID 1, pathway name 1, 
+        pathway ID 2, pathway name 2, number of overlapping genes, list of overlapping genes.
+        Default: CROSSTALK_COLUMNS (the names required by the project).
+    gene_sep (str): Separator used to join the overlapping genes into one string. Default ";".
 
-    Returns:
+    Output:
     pd.DataFrame: Crosstalk table sorted by number of overlapping genes.
+
+    Example:
+    pairs {("P1", "P3"): {A}, ("P1", "P2"): {C, A, B}} ->
+        P1, P2, 3, "A;B;C"   (first: more overlapping genes)
+        P1, P3, 1, "A"
+
+    Author: Judy Wang
     """
 
-    rows = []
+    columns = list(columns)
+    id1_col, id2_col, count_col = columns[0], columns[2], columns[4]
 
-    # looping through each pair of pathways
-    for (pathway1, pathway2), genes in pairs.items():
+    # building one row per pathway pair with a list comprehension
+    rows = [
+        (pathway1, names.get(pathway1, ""),
+         pathway2, names.get(pathway2, ""),
+         len(genes), gene_sep.join(sorted(genes)))
+        for (pathway1, pathway2), genes in pairs.items()
+    ]
 
-        # adding pathway information and overlapping genes
-        rows.append({
-            "PATHWAY_ID1": pathway1,
-            "PATHWAY_NAME1": names.get(pathway1, ""),
-            "PATHWAY_ID2": pathway2,
-            "PATHWAY_NAME2": names.get(pathway2, ""),
-            "NUMBER_OF_OVERLAPPING_GENES": len(genes),
-            "LIST_OF_OVERLAPPING_GENES": ";".join(sorted(genes))
-        })
-
-    # converting rows into a DataFrame
-    df = pd.DataFrame(rows, columns=[
-        "PATHWAY_ID1",
-        "PATHWAY_NAME1",
-        "PATHWAY_ID2",
-        "PATHWAY_NAME2",
-        "NUMBER_OF_OVERLAPPING_GENES",
-        "LIST_OF_OVERLAPPING_GENES"
-    ])
-
-    # sorting by decreasing number of overlapping genes
+    # converting rows into a DataFrame and sorting by decreasing number of overlapping genes
+    df = pd.DataFrame(rows, columns=columns)
     df = df.sort_values(
-        by=["NUMBER_OF_OVERLAPPING_GENES", "PATHWAY_ID1", "PATHWAY_ID2"],
+        by=[count_col, id1_col, id2_col],
         ascending=[False, True, True]
     )
 
     return df.reset_index(drop=True)
 
 
-def is_overview(pathway_id):
+def is_overview(pathway_id, low=OVERVIEW_MIN, high=OVERVIEW_MAX, prefix="hsa"):
     """
     Check whether a pathway is an overview pathway.
 
-    Overview pathways have IDs from hsa01100 to hsa01399.
-
-    Parameters:
+    Input:
     pathway_id (str): KEGG pathway ID.
+    low (int): Smallest overview pathway number. Default 1100.
+    high (int): Largest overview pathway number. Default 1399.
+        The range hsa01100 - hsa01399 is the KEGG "Global and overview maps" range given in the project instructions.
+    prefix (str): Organism prefix of the pathway IDs. Default "hsa" (human).
 
-    Returns:
+    Output:
     bool: True if overview pathway, False otherwise.
+
+    Example:
+    "hsa01100" -> True, "hsa01399" -> True, "hsa01400" -> False, "hsa00010" -> False
+
+    Author: Judy Wang
     """
 
-    # removing the hsa prefix
-    if not pathway_id.startswith("hsa"):
+    # checking the organism prefix
+    if not pathway_id.startswith(prefix):
         return False
 
-    number = pathway_id[3:]
+    # removing the prefix to keep only the pathway number
+    number = pathway_id[len(prefix):]
 
-    # checking whether the ID is in the overview range
     if not number.isdigit():
         return False
 
-    return 1100 <= int(number) <= 1399
+    # checking whether the number is in the overview range
+    return low <= int(number) <= high
 
 
 ###############################################################################################
@@ -540,28 +571,57 @@ Research Question:
 Which KEGG pathways are part of the same groups based on their shared genes and which groups contain the largest number of pathways?
 
 Background:
-KEGG pathways often share genes meaning that different biological processes may be interconnected. The original analysis finds pairs 
-of pathways that share genes but does not look at how multiple pathways are connected within larger networks.
-I will represent KEGG pathways as a network with each pathway represented by a node and with an edge that connects two pathways if they 
-share at least 5 genes. We will exclude overview pathways (hsa01100-hsa01399).
-I will implement breadth-first search (BFS) to identify connected groups, or groups of pathways that are connected directly or 
-indirectly. I will then compare our results with NetworkX to validate the implementation.
+KEGG pathways often share genes, meaning that different biological processes are interconnected. The crosstalk table (Task B) finds
+pairs of pathways that share genes, but it does not show how many pathways are connected together, directly or through other pathways.
+In this feature, KEGG pathways are represented as a network: each pathway is a node, and an edge connects two pathways if they share
+at least MIN_SHARED_GENES (5) genes. Overview pathways (hsa01100 - hsa01399) are excluded because they combine many other pathways
+and would connect almost everything. Breadth-first search (BFS) is used to find connected groups (groups of pathways that are linked
+directly or indirectly) and the result is validated against NetworkX.
+
+Motivation:
+- Biological: a group of pathways that share many genes points to a larger functional module, where a change in one shared gene
+  can affect several biological processes at once. The largest groups show which processes are the most interconnected in human cells. 
+  This is also very relevant to disease: KEGG includes disease pathways (eg. cancer and neurodegenerative diseases) and if a disease 
+  pathway falls in the same group as signaling or metabolic pathways, a drug acting on their shared genes could affect all of them.
+  This can help explain why one disease affects several processes at once and why a drug aimed at one pathway may cause side effects 
+  in others.
+- Technical: the crosstalk table only lists pairs. Finding groups requires following chains of pairs (A-B, B-C, C-D), which is a
+  graph traversal problem. BFS solves it in time proportional to the number of pathways plus edges.
+
+Follow-up use of the answer:
+- In pathway enrichment analysis, overlapping pathways often come out significant together because they contain the same genes.
+  Researchers can use the groups to recognize these redundant results and report one representative pathway per group.
+- The genes shared within a large group are candidates for follow-up experiments or drug targets that affect several processes.
 """
 
-from collections import deque
-import networkx as nx
-
-def build_pathway_network(pairs, min_shared = 5, pathways = None):
+def build_pathway_network(pairs, min_shared=MIN_SHARED_GENES, pathways=None):
     """
     Build a network of KEGG pathways based on shared genes.
 
     Input:
-        pairs (dict): Maps pathway pairs to sets of shared genes.
-        min_shared (int): Minimum shared genes required for an edge.
-        pathways (iterable): All pathway IDs to include as nodes, including isolated pathways.
+        pairs (dict): Maps pathway pairs to sets of shared genes (output of shared_genes()).
+        min_shared (int): Minimum number of shared genes required for an edge. Default MIN_SHARED_GENES (5).
+            A single shared gene is a weak link, since many signaling genes (e.g. MAPK and PI3K family genes)
+            appear in dozens of pathways. 5 follows the threshold suggested in the project.
+        pathways (iterable): All pathway IDs to include as nodes, including isolated pathways. Default None.
 
     Output:
-        network (dict): Maps each pathway ID to a set of connected pathway IDs.
+        network (dict): Maps each pathway ID to the set of pathway IDs it is connected to.
+
+    Pseudocode:
+        network = empty dictionary
+        for each pathway in pathways (if given): if not overview -> add it as a node with no neighbors
+        for each (pathway1, pathway2) pair and its shared genes:
+            skip the pair if either pathway is an overview pathway
+            add both pathways as nodes if they are not there yet
+            if number of shared genes >= min_shared: connect pathway1 and pathway2 (in both directions)
+        return network
+
+    Example (min_shared = 5):
+        pairs {(A, B): 5 genes, (B, C): 6 genes, (C, D): 2 genes, (D, E): 5 genes}, pathways {A, B, C, D, E, F}
+        -> {A: {B}, B: {A, C}, C: {B}, D: {E}, E: {D}, F: {}}   (C-D has only 2 shared genes, so no edge)
+
+    Author: Judy Wang
     """
     network = {}
 
@@ -582,7 +642,7 @@ def build_pathway_network(pairs, min_shared = 5, pathways = None):
         network.setdefault(pathway1, set())
         network.setdefault(pathway2, set())
 
-        # connecting pathways that share at least 5 genes
+        # connecting pathways that share at least min_shared genes
         if len(genes) >= min_shared:
             network[pathway1].add(pathway2)
             network[pathway2].add(pathway1)
@@ -592,14 +652,30 @@ def build_pathway_network(pairs, min_shared = 5, pathways = None):
 
 def find_connected_groups(network):
     """
-    Identify connected groups of pathways using BFS.
+    Identify connected groups of pathways using breadth-first search (BFS).
 
     Input:
-        network (dict): Maps each pathway to its connected pathways.
+        network (dict): Maps each pathway to its connected pathways (output of build_pathway_network()).
 
     Output:
         groups (list): List of sets of pathway IDs, sorted by group size (largest first).
 
+    Pseudocode:
+        visited = empty set, groups = empty list
+        for each pathway in the network:
+            if pathway is already visited: skip it
+            start a new group and a queue containing this pathway; mark it visited
+            while the queue is not empty:
+                take the first pathway out of the queue and add it to the group
+                for each neighbor of that pathway: if not visited, mark it visited and add it to the queue
+            add the group to groups
+        sort groups from largest to smallest and return them
+
+    Example:
+        {A: {B}, B: {A, C}, C: {B}, D: {E}, E: {D}, F: {}}
+        -> [{A, B, C}, {D, E}, {F}]
+
+    Author: Judy Wang
     """
     visited = set()
     groups = []
@@ -635,6 +711,55 @@ def find_connected_groups(network):
     groups.sort(key=len, reverse=True)
 
     return groups
+
+
+def matches_networkx(network, groups):
+    """
+    Check that the BFS groups are the same as the connected components found by NetworkX.
+
+    Input:
+        network (dict): Maps each pathway to its connected pathways.
+        groups (list): List of sets of pathway IDs (output of find_connected_groups()).
+
+    Output:
+        bool: True if both methods find the same groups (in any order), False otherwise.
+
+    Example:
+        network {A: {B}, B: {A}, C: {}} and groups [{A, B}, {C}] -> True
+
+    Author: Judy Wang
+    """
+    graph = nx.Graph(network)
+    nx_groups = nx.connected_components(graph)
+
+    # comparing as sets of frozensets so the order of groups and pathways does not matter
+    return {frozenset(group) for group in groups} == {frozenset(group) for group in nx_groups}
+
+
+def groups_table(groups, names):
+    """
+    Create a DataFrame listing every pathway with its connected group.
+
+    Input:
+        groups (list): List of sets of pathway IDs, largest first (output of find_connected_groups()).
+        names (dict): Maps pathway IDs to pathway names.
+
+    Output:
+        pd.DataFrame: Columns GROUP_ID (1 = largest group), GROUP_SIZE, PATHWAY_ID, PATHWAY_NAME.
+
+    Example:
+        groups [{A, B}, {C}] -> rows (1, 2, A), (1, 2, B), (2, 1, C)
+
+    Author: Judy Wang
+    """
+    # creating one row per pathway, sorted by pathway ID within each group
+    rows = [
+        (group_id, len(group), pathway, names.get(pathway, ""))
+        for group_id, group in enumerate(groups, start=1)
+        for pathway in sorted(group)
+    ]
+
+    return pd.DataFrame(rows, columns=["GROUP_ID", "GROUP_SIZE", "PATHWAY_ID", "PATHWAY_NAME"])
 
 
 # Hani Park 
@@ -898,8 +1023,8 @@ def main():
     
     ## identifying overlapping genes between pathways
 
-    # creating a dictionary of pathway names
-    pathway_names = read_pathways(files["pathways"])
+    # reusing the pathway names already read in Part A
+    pathway_names = pathways_dict
 
     # grouping genes by pathway
     genes_of = sets_by(df_main, "pathway_id", "gene_name")
@@ -911,7 +1036,7 @@ def main():
     df_crosstalk = crosstalk_table(pairs, pathway_names)
 
     # saving the results
-    df_crosstalk.to_csv(out_dir/"KEGG_crosstalk.csv", index=False)
+    df_crosstalk.to_csv(out_dir / CROSSTALK_FILENAME, index=False)
 
     print("\nTask 2 - Crosstalk table")
     print(df_crosstalk.head())
@@ -940,7 +1065,7 @@ def main():
 
     # saving the filtered results
     df_crosstalk_filtered.to_csv(
-        out_dir/"KEGG_crosstalk_no_overview.csv", index=False
+        out_dir / CROSSTALK_NO_OVERVIEW_FILENAME, index=False
     )
 
 
@@ -1006,53 +1131,33 @@ def main():
     # building the network without overview pathways
     network = build_pathway_network(
         pairs_filtered,
-        min_shared=5,
+        min_shared=MIN_SHARED_GENES,
         pathways=genes_of_filtered.keys()
     )
 
-    # finding connected groups
+    # finding connected groups with BFS
     groups = find_connected_groups(network)
 
     # validating BFS results with NetworkX
-    graph = nx.Graph(network)
-    nx_groups = list(nx.connected_components(graph))
-
-    assert {frozenset(c) for c in groups} == {
-        frozenset(c) for c in nx_groups
-    }
-
+    if not matches_networkx(network, groups):
+        raise ValueError("BFS groups do not match the NetworkX connected components.")
     print("\nBFS results match NetworkX.")
 
-    # summarizing the network
+    # summarizing the network (each edge is stored twice, once per pathway)
+    num_edges = sum(len(neighbors) for neighbors in network.values()) // 2
     print("\nKEGG Pathway Network Analysis")
     print("Number of pathways:", len(network))
-    print("Number of edges:", graph.number_of_edges())
+    print("Number of edges:", num_edges)
     print("Number of connected groups:", len(groups))
 
     # displaying the largest connected groups
     print("\nTop 5 largest connected groups:")
-
     for i, group in enumerate(groups[:5], start=1):
         print(f"Group {i}: {len(group)} pathways")
 
-    # creating a table of connected groups
-    rows = []
-
-    for i, group in enumerate(groups, start=1):
-        for pathway in sorted(group):
-            rows.append({
-                "GROUP_ID": i,
-                "GROUP_SIZE": len(group),
-                "PATHWAY_ID": pathway,
-                "PATHWAY_NAME": pathway_names.get(pathway, "")
-            })
-
-    df_groups = pd.DataFrame(rows)
-
-    # saving connected group results
-    df_groups.to_csv(
-        out_dir/"KEGG_pathway_groups.csv", index=False
-    )
+    # saving a table of connected groups
+    df_groups = groups_table(groups, pathway_names)
+    df_groups.to_csv(out_dir / PATHWAY_GROUPS_FILENAME, index=False)
 
 # Hani Park - Individual Feature
     # Calculate Jaccard rankings
@@ -1117,7 +1222,8 @@ def test_gene_link_rank():
 def test_sets_by():
     """
     Test grouping genes by pathway and removing duplicates.
-
+ 
+    Author: Judy Wang
     """
     merged = pd.DataFrame({
         "pathway_id": ["P1", "P1", "P1", "P2", "P2"],
@@ -1136,6 +1242,7 @@ def test_shared_genes():
     """
     Test identification of shared genes between unique pathway pairs.
 
+    Author: Judy Wang
     """
     genes_of = {
         "P1": {"A", "B", "C"},
@@ -1154,6 +1261,7 @@ def test_crosstalk_table():
     """
     Test overlapping gene counts, gene ordering, and pathway pair ranking.
 
+    Author: Judy Wang
     """
     pairs = {
         ("P1", "P3"): {"A"},
@@ -1187,6 +1295,7 @@ def test_is_overview():
     """
     Test identification of overview pathways and boundary cases.
 
+    Author: Judy Wang
     """
     assert is_overview("hsa01100")
     assert is_overview("hsa01200")
@@ -1203,6 +1312,7 @@ def test_pathway_network():
     """
     Test the pathway network and BFS implementation.
 
+    Author: Judy Wang
     """
     # creating example pathway pairs
     pairs = {
@@ -1250,15 +1360,30 @@ def test_pathway_network():
     assert groups == expected
 
     # comparing the results with NetworkX
-    graph = nx.Graph(network)
+    assert matches_networkx(network, groups)
 
-    nx_groups = list(nx.connected_components(graph))
-
-    assert {frozenset(c) for c in groups} == {
-        frozenset(c) for c in nx_groups
-    }
+    # a wrong grouping should not match NetworkX
+    assert not matches_networkx(network, [{"hsa00010"}, {"hsa00020", "hsa00030"}])
 
     print("All pathway network tests passed.")
+
+
+def test_groups_table():
+    """
+    Test the table of connected groups: one row per pathway, group IDs by size, names filled in.
+
+    Author: Judy Wang
+    """
+    groups = [{"P2", "P1"}, {"P3"}]
+    names = {"P1": "Pathway 1", "P2": "Pathway 2"}
+
+    result = groups_table(groups, names)
+
+    assert list(result.columns) == ["GROUP_ID", "GROUP_SIZE", "PATHWAY_ID", "PATHWAY_NAME"]
+    assert list(result["GROUP_ID"]) == [1, 1, 2]
+    assert list(result["GROUP_SIZE"]) == [2, 2, 1]
+    assert list(result["PATHWAY_ID"]) == ["P1", "P2", "P3"]
+    assert list(result["PATHWAY_NAME"]) == ["Pathway 1", "Pathway 2", ""]
 
 # Hani Park - Required Tasks
 def test_rank_genes(tmp_path):
