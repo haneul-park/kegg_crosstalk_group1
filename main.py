@@ -1,3 +1,28 @@
+"""
+BIOINF 575 - Project 2: KEGG Crosstalk Analysis
+
+Team 1:
+    Ian McCue
+    Judy Wang
+    Hani Park
+
+Description:
+    Analyze gene overlap among human KEGG pathways,
+    identify highly connected genes, and investigate
+    pathway relationships through individual features.
+
+Required packages:
+    pandas, numpy, matplotlib, matplotlib-venn, networkx
+
+Additional package installation:
+    conda install -c conda-forge matplotlib-venn networkx
+
+Usage:
+    python3 Team1_Project2.py DATA_DIR OUT_DIR
+
+Testing:
+    python3 -m pytest -q Team1_Project2.py
+"""
 ##############################################################################################
 # Necessary imports (bioinf575 kernel compatabile)
 import urllib.request
@@ -6,6 +31,7 @@ from pathlib import Path
 from itertools import combinations
 from collections import deque
 import pandas as pd
+import numpy as np
 import matplotlib.pyplot as plt
 ###############################################################################################
 # Additional dependency (not included in bioinf575 environment)
@@ -13,21 +39,42 @@ import matplotlib.pyplot as plt
 from matplotlib_venn import venn3
 import networkx as nx
 ###############################################################################################
-# Configuration variables - Tasks 4 & 5 (instead of hard-coding)
+# Configuration variables - Task C and Individual Feature (instead of hard-coding)
 # Hani Park
+# Task 4 - Gene ranking
+GENE_ID_COL = "gene_id"
+GENE_NAME_COL = "gene_name"
+PATHWAY_ID_COL = "pathway_id"
+
+GENE_RANK_COLUMNS = (
+    "GENE_ID",
+    "GENE_SYMBOL",
+    "NUMBER_OF_PATHWAYS",
+    "RANK"
+)
+
 GENE_RANK_FILENAME = "KEGG_gene_rank.csv"
+
+# Task 4 - Common pathways
+N_TOP_GENES = 4
+MIN_TOP_GENES = 2
 COMMON_PATHWAYS_FILENAME = "KEGG_top_genes_common_pathways.txt"
+
+# Task 5 - Venn diagram
+N_VENN_GENES = 3
 VENN_FILENAME = "KEGG_top3_genes_venn.png"
 
-N_TOP_GENES = 4
-
+# Individual Feature - Jaccard ranking
 JACCARD_RANK_FILENAME = "KEGG_jaccard_rank.csv"
+
+# Individual Feature - Overlap comparison and classification
+OVERLAP_QUANTILE = 0.75
 OVERLAP_COMPARISON_FILENAME = "KEGG_overlap_comparison.csv"
+
+# Individual Feature - Visualization
 RANK_COMPARISON_FILENAME = "KEGG_rank_comparison.png"
 OVERLAP_CATEGORIES_FILENAME = "KEGG_overlap_categories.png"
-
-OVERLAP_QUANTILE = 0.75
-
+###############################################################################################
 # Configuration variables - Task B and feature (instead of hard-coding)
 # Judy Wang
 CROSSTALK_FILENAME = "KEGG_crosstalk.csv"
@@ -50,7 +97,8 @@ OVERVIEW_MAX = 1399
 
 # Minimum number of shared genes for two pathways to be connected in the network (feature)
 MIN_SHARED_GENES = 5
-
+###############################################################################################
+# 1. Load
 # Ian McCue Contributions (Task A)
 
 def download_kegg(data_dir):
@@ -192,6 +240,7 @@ def read_links(links):
 
 ###############################################################################################
 ###############################################################################################
+# 2. Analysis
 # Judy Wang Contributions (Task B)
 
 
@@ -326,120 +375,241 @@ def is_overview(pathway_id, low=OVERVIEW_MIN, high=OVERVIEW_MAX, prefix="hsa"):
 
 ###############################################################################################
 ###############################################################################################
-# Hani Park Contributions (Task C)
+# Task C - Gene ranking and common pathways
+# Hani Park Contributions 
 
 # Task 4 - Top genes 
-def rank_genes(merged, output_path):
+def count_gene_pathways(
+    merged,
+    gene_id_col=GENE_ID_COL,
+    gene_name_col=GENE_NAME_COL,
+    pathway_id_col=PATHWAY_ID_COL,
+    columns=GENE_RANK_COLUMNS
+):
     """
-    Save KEGG_gene_rank.csv with GENE_ID, GENE_SYMBOL, NUMBER_OF_PATHWAYS, RANK, largest first. 
-    Equal numbers share a rank (1, 2, 2, 4); for the top 4, break ties by symbol. 
+    Count the number of unique pathways associated with each gene.
 
     Input:
-        merged (pd.DataFrame): Merged KEGG data containing gene_id, gene_name, and pathway_id.
+        merged (pd.DataFrame): Merged KEGG data.
+        gene_id_col (str): Gene ID column.
+        gene_name_col (str): Gene symbol column.
+        pathway_id_col (str): Pathway ID column.
+        columns (tuple): Output column names.
 
     Output:
-        gene_pathway_counts (pd.DataFrame): Gene rankings with GENE_ID, GENE_SYMBOL, NUMBER_OF_PATHWAYS, and RANK.
-        Saves KEGG_gene_rank.csv.
+        pd.DataFrame: Gene IDs, gene symbols, and unique
+        pathway counts.
 
     Author: Hani Park
     """
-    # Count unique pathways for each gene
-    gene_pathway_counts = (merged.groupby(
-        ["gene_id", "gene_name"])["pathway_id"].nunique().reset_index(name = "NUMBER_OF_PATHWAYS")
+    id_col, symbol_col, count_col, _ = columns
+
+    gene_counts = (
+        merged.groupby([gene_id_col, gene_name_col])[pathway_id_col]
+        .nunique()
+        .reset_index(name=count_col)
     )
 
-    # Sort genes by pathway count (descending) and gene symbol (ascending)
-    gene_pathway_counts = gene_pathway_counts.sort_values(
-        by = ["NUMBER_OF_PATHWAYS", "gene_name"], 
-        ascending = [False, True]
-    ).reset_index(drop=True)
+    gene_counts = gene_counts.rename(columns={
+        gene_id_col: id_col,
+        gene_name_col: symbol_col
+    })
 
-    # Assign ranks (1, 2, 2, 4)
-    gene_pathway_counts["RANK"] = gene_pathway_counts["NUMBER_OF_PATHWAYS"].rank(
-        ascending = False, method = "min"
-    ).astype(int)
-
-    # Rename and reorder columns
-    gene_pathway_counts = gene_pathway_counts.rename(
-        columns = {"gene_id" : "GENE_ID", "gene_name" : "GENE_SYMBOL"}
-    )
-    
-    gene_pathway_counts = gene_pathway_counts[["GENE_ID", "GENE_SYMBOL", "NUMBER_OF_PATHWAYS", "RANK"]]
-
-    # Save CSV and return DataFrame
-    gene_pathway_counts.to_csv(output_path, index=False)
-    print(f"\nSuccessfully saved '{output_path}'.")
-
-    return gene_pathway_counts
+    return gene_counts
 
 
-def common_pathways(pathways_of, ranked_genes, output_path, n_top):
+def rank_genes(
+    merged,
+    output_path,
+    columns=GENE_RANK_COLUMNS
+):
     """
-    Find the pathways that all the top N genes are in; 
-    save the genes and the pathways to KEGG_top_genes_common_pathways.txt.
+    Rank genes by their number of unique pathways.
+
+    Genes with equal pathway counts share the same rank
+    (1, 2, 2, 4). Ties are ordered alphabetically by gene symbol.
 
     Input:
-        pathways_of (dict): Maps gene IDs to sets of pathway IDs.
-        ranked_genes (pd.DataFrame): Gene ranking results returned by rank_genes().
-        n_top (int): Initial number of top genes to consider. Default is 4.
+        merged (pd.DataFrame): Merged KEGG data.
+        output_path (str or Path): Path to save the CSV file.
+        columns (tuple): Output column names.
+
+    Output:
+        pd.DataFrame: Ranked genes and pathway counts.
+        Saves the ranking table as a CSV file.
+
+    Author: Hani Park
+    """
+    id_col, symbol_col, count_col, rank_col = columns
+
+    gene_counts = count_gene_pathways(
+        merged, columns=columns
+    )
+
+    gene_counts = gene_counts.sort_values(
+        by=[count_col, symbol_col],
+        ascending=[False, True]
+    ).reset_index(drop=True)
+
+    gene_counts[rank_col] = (
+        gene_counts[count_col]
+        .rank(ascending=False, method="min")
+        .astype(int)
+    )
+
+    gene_counts = gene_counts[list(columns)]
+
+    gene_counts.to_csv(output_path, index=False)
+
+    print(f"\nSuccessfully saved '{output_path}'.")
+
+    return gene_counts
+
+def find_common_pathways(
+    pathways_of,
+    ranked_genes,
+    n_top=N_TOP_GENES,
+    min_top=MIN_TOP_GENES,
+    gene_id_col=GENE_RANK_COLUMNS[0]
+):
+    """
+    Find pathways shared by the highest-ranked genes.
+
+    Input:
+        pathways_of (dict): Maps gene IDs to pathway sets.
+        ranked_genes (pd.DataFrame): Ranked gene table.
+        n_top (int): Initial number of genes. Default is 4,
+            as specified in the project instructions.
+        min_top (int): Minimum number of genes. Default is 2
+            because overlap requires at least two genes.
+        gene_id_col (str): Gene ID column in the ranking table.
 
     Output:
         top_genes (list): Selected gene IDs.
-        common_pathway (list): Shared pathway IDs.
-        Saves KEGG_top_genes_common_pathways.txt.
+        common (list): Sorted common pathway IDs.
 
     Author: Hani Park
     """
-    for n in range(n_top, 1, -1):
-        # Select the top n genes
-        top_genes = ranked_genes.head(n)["GENE_ID"]
+    if min_top < 2 or n_top < min_top:
+        raise ValueError("Invalid number of top genes.")
 
-        # Initialize common pathways using the first gene
-        common_pathway = set(pathways_of[top_genes.iloc[0]])
+    top_genes = []
+    common = set()
 
-        # Find pathways shared by all selected genes
-        for gene in top_genes:
-            gene_pathways = pathways_of[gene]
-            common_pathway = common_pathway.intersection(gene_pathways)
+    n_top = min(n_top, len(ranked_genes))
 
-        # Stop if common pathways are found
-        if common_pathway:
+    for n in range(n_top, min_top - 1, -1):
+
+        top_genes = ranked_genes.head(n)[gene_id_col].tolist()
+
+        gene_sets = [
+            pathways_of[gene] for gene in top_genes
+        ]
+
+        common = set.intersection(*gene_sets)
+
+        if common:
             break
 
-    # Save selected genes and common pathways to TXT
+    return top_genes, sorted(common)
+
+
+def save_common_pathways(
+    top_genes,
+    common,
+    ranked_genes,
+    output_path,
+    gene_id_col=GENE_RANK_COLUMNS[0],
+    gene_symbol_col=GENE_RANK_COLUMNS[1]
+):
+    """
+    Save selected genes and their common pathways.
+
+    Input:
+        top_genes (list): Selected gene IDs.
+        common (list): Common pathway IDs.
+        ranked_genes (pd.DataFrame): Ranked gene table.
+        output_path (str or Path): Path to save the TXT file.
+        gene_id_col (str): Gene ID column.
+        gene_symbol_col (str): Gene symbol column.
+
+    Output:
+        None: Saves selected genes and common pathways
+        to a text file.
+
+    Author: Hani Park
+    """
+    gene_symbols = ranked_genes.set_index(
+        gene_id_col
+    )[gene_symbol_col].to_dict()
+
     with open(output_path, "w") as f:
+
         f.write(f"Top {len(top_genes)} Genes:\n")
 
         for gene in top_genes:
-            symbol = ranked_genes.loc[ranked_genes["GENE_ID"] == gene, "GENE_SYMBOL"].iloc[0]
-            f.write(f"{gene} ({symbol})\n")
+            f.write(f"{gene} ({gene_symbols[gene]})\n")
 
         f.write("\nCommon Pathways:\n")
 
-        if common_pathway:
-            for pathway in sorted(common_pathway):
-                f.write(f"{pathway}\n")
-                
+        if common:
+            f.write("\n".join(common) + "\n")
         else:
             f.write("No common pathways found.\n")
 
     print(f"\nSuccessfully saved '{output_path}'.")
 
-    return list(top_genes), sorted(common_pathway)
 
+def common_pathways(
+    pathways_of,
+    ranked_genes,
+    output_path,
+    n_top=N_TOP_GENES
+):
+    """
+    Identify and save pathways shared by the top-ranked genes.
 
+    Input:
+        pathways_of (dict): Maps gene IDs to pathway sets.
+        ranked_genes (pd.DataFrame): Ranked gene table.
+        output_path (str or Path): Path to save the TXT file.
+        n_top (int): Initial number of top genes.
+
+    Output:
+        top_genes (list): Selected gene IDs.
+        common (list): Sorted common pathway IDs.
+
+    Author: Hani Park
+    """
+    top_genes, common = find_common_pathways(
+        pathways_of,
+        ranked_genes,
+        n_top=n_top
+    )
+
+    save_common_pathways(
+        top_genes,
+        common,
+        ranked_genes,
+        output_path
+    )
+
+    return top_genes, common
+
+# 3. Plots
 # Task 5 - Plot
 def plot_venn3(contents, output_path):
     """
-    A Venn diagram of the pathways of the top 3 genes (matplotlib-venn, venn3).
-    Save KEGG_top3_genes_venn.png.
+    Generate a Venn diagram showing pathway overlap
+    among the top three genes.
 
     Input:
-        contents (dict): Maps gene symbols to sets of pathway IDs.
-        path (str): Path to save the Venn diagram.
+        contents (dict): Maps three gene symbols to
+            sets of pathway IDs.
+        output_path (str or Path): Path to save the figure.
 
     Output:
-        None: Saves KEGG_top3_genes_venn.png.
+        None: Saves the Venn diagram as a PNG file.
 
     Author: Hani Park
     """
@@ -468,8 +638,8 @@ def plot_venn3(contents, output_path):
 ###############################################################################################
 ###############################################################################################
 # Individual Features
+# 4. Feature - Ian McCue
 
-# Ian McCue
 """
 Research Question: What metabolic genes across all disease categories act as signalling hubs?
 
@@ -564,7 +734,7 @@ def gene_link_rank(df_filtered):
     return gene_link_df
 
 
-# Judy Wang
+# 4. Feature - Judy Wang
 
 """
 Research Question:
@@ -762,7 +932,8 @@ def groups_table(groups, names):
     return pd.DataFrame(rows, columns=["GROUP_ID", "GROUP_SIZE", "PATHWAY_ID", "PATHWAY_NAME"])
 
 
-# Hani Park 
+# 4. Feature - Hani Park
+
 """
 Research Question:
 How do KEGG pathway overlap rankings differ between raw shared gene counts and the Jaccard index,
@@ -778,7 +949,14 @@ J(A , B) = |A ∩ B| / |A ∪ B|
 
 By comparing pathway overlap rankings based on raw shared gene counts and the Jaccard index, 
 this analysis aims to investigate how the choice of similarity measure affects the ranking of KEGG pathway pairs.
-Additionally, pathway pairs will be classified into four groups based on high and low raw overlap and Jaccard index to distinct patterns of pathway overlap.
+Additionally, pathway pairs will be classified into four groups based on high and low raw overlap and Jaccard similarity to identify distinct patterns of pathway overlap.
+
+Motivation and follow-up use:
+Pathway pairs with high Jaccard similarity may represent biologically related processes, even when they share a relatively small number of genes.
+
+Researchers can use these results to identify potentially redundant pathways in pathway enrichment analysis and prioritize pathway pairs for further investigation.
+
+As a follow-up study, gene expression data could be used to investigate whether pathway pairs with high Jaccard similarity exhibit similar expression patterns under different biological conditions.
 
 
 Functions are developed below.
@@ -786,6 +964,19 @@ Functions are developed below.
 def calculate_jaccard(genes_a, genes_b):
     """
     Calculate the Jaccard index between two gene sets.
+
+    Input:
+        genes_a (set): Genes in the first pathway.
+        genes_b (set): Genes in the second pathway.
+
+    Output:
+        float: Jaccard similarity between 0 and 1.
+            Returns 0.0 if both sets are empty.
+
+    Example:
+        genes_a = {"A", "B", "C"}
+        genes_b = {"B", "C", "D"}
+        Jaccard index = 2 / 4 = 0.5
 
     Author: Hani Park
     """
@@ -802,6 +993,37 @@ def rank_pathways_by_jaccard(pathway_genes):
     """
     Calculate Jaccard indices and rank pathway pairs.
     Exclude overview pathways and pairs with no shared genes.
+
+    Input:
+        pathway_genes (dict): Maps pathway IDs to sets of genes.
+
+    Output:
+        pd.DataFrame: Pathway pairs, pathway sizes,
+            shared gene counts, Jaccard indices,
+            and Jaccard ranks.
+
+    Example (hand-worked):
+        Pathway A = {A, B, C, D}
+        Pathway B = {A, B, E, F}
+        Pathway C = {A, B}
+
+        A-B:
+            Shared genes = 2
+            Jaccard index = 2/6 = 0.3333
+
+        A-C:
+            Shared genes = 2
+            Jaccard index = 2/4 = 0.5
+
+        B-C:
+            Shared genes = 2
+            Jaccard index = 2/4 = 0.5
+
+        Expected raw overlap ranks:
+            A-B = 1, A-C = 1, B-C = 1
+
+        Expected Jaccard ranks:
+            A-C = 1, B-C = 1, A-B = 3
 
     Author: Hani Park
     """
@@ -835,7 +1057,17 @@ def rank_pathways_by_jaccard(pathway_genes):
             "JACCARD_INDEX": jaccard
         })
 
-    jaccard_df = pd.DataFrame(rows)
+    jaccard_df = pd.DataFrame(
+        rows,
+        columns=[
+            "PATHWAY_ID1",
+            "PATHWAY_ID2",
+            "PATHWAY_SIZE1",
+            "PATHWAY_SIZE2",
+            "NUMBER_OF_OVERLAPPING_GENES",
+            "JACCARD_INDEX"
+        ]
+    )
 
     # Sort by Jaccard index
     jaccard_df = jaccard_df.sort_values(
@@ -852,6 +1084,18 @@ def rank_pathways_by_jaccard(pathway_genes):
 def compare_overlap_rankings(raw_overlap_df, jaccard_df):
     """
     Compare raw overlap ranks and Jaccard ranks.
+
+    Input:
+        raw_overlap_df (pd.DataFrame): Crosstalk table
+            containing shared gene counts.
+        jaccard_df (pd.DataFrame): Pathway pairs ranked
+            by Jaccard similarity.
+
+    Output:
+        pd.DataFrame: Combined ranking table containing
+            raw ranks, Jaccard ranks, signed rank
+            differences, and absolute rank differences.
+            Sorted by decreasing absolute rank difference.
 
     Author: Hani Park
     """
@@ -881,62 +1125,109 @@ def compare_overlap_rankings(raw_overlap_df, jaccard_df):
     return comparison_df
 
 
-def classify_overlap_pairs(comparison_df):
+def classify_overlap_pairs(
+    comparison_df,
+    quantile=OVERLAP_QUANTILE
+):
     """
-    Classify pathway pairs into four overlap categories
-    using the 75th percentile of each metric.
+    Classify pathway pairs into four overlap categories.
+
+    Input:
+        comparison_df (pd.DataFrame): Raw overlap and
+            Jaccard ranking comparison table.
+        quantile (float): Threshold quantile.
+            Default is 0.75, corresponding to the upper
+            quartile of each similarity metric.
+            This threshold identifies relatively high
+            overlap values based on the observed distribution
+            rather than a fixed absolute cutoff.
+
+    Output:
+        pd.DataFrame: Comparison table with an additional
+            CATEGORY column.
 
     Author: Hani Park
     """
     classified_df = comparison_df.copy()
 
     # Calculate thresholds
-    raw_threshold = classified_df["NUMBER_OF_OVERLAPPING_GENES"].quantile(OVERLAP_QUANTILE)
-    jaccard_threshold = classified_df["JACCARD_INDEX"].quantile(OVERLAP_QUANTILE)
+    raw_threshold = classified_df[
+        "NUMBER_OF_OVERLAPPING_GENES"
+    ].quantile(quantile)
 
-    categories = []
+    jaccard_threshold = classified_df[
+        "JACCARD_INDEX"
+    ].quantile(quantile)
 
-    for index, row in classified_df.iterrows():
+    # Create boolean masks
+    raw_high = (
+        classified_df["NUMBER_OF_OVERLAPPING_GENES"]
+        >= raw_threshold
+    )
 
-        raw_high = row["NUMBER_OF_OVERLAPPING_GENES"] >= raw_threshold
-        jaccard_high = row["JACCARD_INDEX"] >= jaccard_threshold
+    jaccard_high = (
+        classified_df["JACCARD_INDEX"]
+        >= jaccard_threshold
+    )
 
-        if raw_high and jaccard_high:
-            category = "High Raw / High Jaccard"
-        elif raw_high and not jaccard_high:
-            category = "High Raw / Low Jaccard"
-        elif not raw_high and jaccard_high:
-            category = "Low Raw / High Jaccard"
-        else:
-            category = "Low Raw / Low Jaccard"
+    # Define classification conditions
+    conditions = [
+        raw_high & jaccard_high,
+        raw_high & ~jaccard_high,
+        ~raw_high & jaccard_high
+    ]
 
-        categories.append(category)
+    categories = [
+        "High Raw / High Jaccard",
+        "High Raw / Low Jaccard",
+        "Low Raw / High Jaccard"
+    ]
 
-    classified_df["CATEGORY"] = categories
+    # Assign categories using vectorized operations
+    classified_df["CATEGORY"] = np.select(
+        conditions,
+        categories,
+        default="Low Raw / Low Jaccard"
+    )
 
     return classified_df
 
 
-def plot_comparison(classified_df, output_dir):
+def plot_rank_comparison(classified_df, output_path):
     """
-    Generate two scatter plots comparing raw overlap
-    and Jaccard similarity.
+    Plot raw overlap ranks against Jaccard ranks.
+
+    Input:
+        classified_df (pd.DataFrame): Pathway ranking table.
+        output_path (str or Path): Path to save the figure.
+
+    Output:
+        None: Saves the rank comparison scatter plot.
 
     Author: Hani Park
     """
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Figure 1: Rank comparison
     plt.figure(figsize=(7, 7))
 
-    plt.scatter(classified_df["RAW_RANK"], classified_df["JACCARD_RANK"],
-                color="#4292C6", s=8, alpha=0.4)
+    plt.scatter(
+        classified_df["RAW_RANK"],
+        classified_df["JACCARD_RANK"],
+        color="#4292C6",
+        s=8,
+        alpha=0.4
+    )
 
-    max_rank = max(classified_df["RAW_RANK"].max(), classified_df["JACCARD_RANK"].max())
+    max_rank = max(
+        classified_df["RAW_RANK"].max(),
+        classified_df["JACCARD_RANK"].max()
+    )
 
-    # Reference line for identical rankings
-    plt.plot([1, max_rank], [1, max_rank], linestyle="--", color="black", linewidth=1)
+    plt.plot(
+        [1, max_rank],
+        [1, max_rank],
+        linestyle="--",
+        color="black",
+        linewidth=1
+    )
 
     plt.xlabel("Raw Overlap Rank")
     plt.ylabel("Jaccard Rank")
@@ -945,10 +1236,29 @@ def plot_comparison(classified_df, output_dir):
     plt.xlim(0, max_rank * 1.02)
     plt.ylim(0, max_rank * 1.02)
 
-    plt.savefig(output_dir / RANK_COMPARISON_FILENAME, dpi=500, bbox_inches="tight")
+    plt.savefig(output_path, dpi=500, bbox_inches="tight")
     plt.close()
 
-    # Figure 2: Overlap categories
+
+def plot_overlap_categories(
+    classified_df,
+    output_path,
+    quantile=OVERLAP_QUANTILE
+):
+    """
+    Plot pathway pairs by overlap category.
+
+    Input:
+        classified_df (pd.DataFrame): Classified pathway pairs.
+        output_path (str or Path): Path to save the figure.
+        quantile (float): Quantile used for classification.
+            Default is 0.75, corresponding to the upper quartile.
+
+    Output:
+        None: Saves the overlap category scatter plot.
+
+    Author: Hani Park
+    """
     colors = {
         "High Raw / High Jaccard": "#E5403D",
         "High Raw / Low Jaccard": "#49E39E",
@@ -958,37 +1268,106 @@ def plot_comparison(classified_df, output_dir):
 
     plt.figure(figsize=(8, 7))
 
-    for category in colors:
+    for category, color in colors.items():
 
-        subset = classified_df[classified_df["CATEGORY"] == category]
+        subset = classified_df[
+            classified_df["CATEGORY"] == category
+        ]
 
-        plt.scatter(subset["NUMBER_OF_OVERLAPPING_GENES"], subset["JACCARD_INDEX"],
-                    color=colors[category], label=f"{category} (n={len(subset)})",
-                    s=10, alpha=0.6)
+        plt.scatter(
+            subset["NUMBER_OF_OVERLAPPING_GENES"],
+            subset["JACCARD_INDEX"],
+            color=color,
+            label=f"{category} (n={len(subset)})",
+            s=10,
+            alpha=0.6
+        )
 
-    # Calculate classification thresholds
-    raw_threshold = classified_df["NUMBER_OF_OVERLAPPING_GENES"].quantile(OVERLAP_QUANTILE)
-    jaccard_threshold = classified_df["JACCARD_INDEX"].quantile(OVERLAP_QUANTILE)
+    raw_threshold = classified_df[
+        "NUMBER_OF_OVERLAPPING_GENES"
+    ].quantile(quantile)
 
-    # Add threshold lines
-    plt.axvline(raw_threshold, color="black", linestyle="--", linewidth=1)
-    plt.axhline(jaccard_threshold, color="black", linestyle="--", linewidth=1)
+    jaccard_threshold = classified_df[
+        "JACCARD_INDEX"
+    ].quantile(quantile)
+
+    plt.axvline(
+        raw_threshold,
+        color="black",
+        linestyle="--",
+        linewidth=1
+    )
+
+    plt.axhline(
+        jaccard_threshold,
+        color="black",
+        linestyle="--",
+        linewidth=1
+    )
 
     plt.xlabel("Number of Overlapping Genes")
     plt.ylabel("Jaccard Index")
     plt.title("KEGG Pathway Overlap Categories")
     plt.legend(fontsize=8)
 
-    plt.savefig(output_dir / OVERLAP_CATEGORIES_FILENAME, dpi=500, bbox_inches="tight")
+    plt.savefig(output_path, dpi=500, bbox_inches="tight")
     plt.close()
+
+
+def plot_comparison(
+    classified_df,
+    output_dir,
+    quantile=OVERLAP_QUANTILE
+):
+    """
+    Generate and save both pathway comparison figures.
+
+    Input:
+        classified_df (pd.DataFrame): Classified pathway pairs.
+        output_dir (str or Path): Output directory.
+        quantile (float): Quantile used for classification.
+
+    Output:
+        None: Saves the rank comparison and overlap
+            category figures.
+
+    Author: Hani Park
+    """
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    plot_rank_comparison(
+        classified_df,
+        output_dir / RANK_COMPARISON_FILENAME
+    )
+
+    plot_overlap_categories(
+        classified_df,
+        output_dir / OVERLAP_CATEGORIES_FILENAME,
+        quantile=quantile
+    )
 
     print("\nSuccessfully saved comparison figures.")
 
 
 ###############################################################################################
 ###############################################################################################
-# Main
+# 5. Main
 def main():
+    """
+    Run the KEGG crosstalk analysis pipeline and
+    save all required and individual feature outputs.
+
+    Input:
+        Command-line arguments for the data directory
+        and output directory.
+
+    Output:
+        None: Saves analysis tables and figures.
+
+    Author: Ian McCue, Judy Wang, Hani Park
+    """
+
 # Set up input and output directory paths
     # python3 Team1_Project2.py data_dir out_dir  
     data_dir = Path(sys.argv[1]) 
@@ -1085,10 +1464,11 @@ def main():
 
     # Create gene-to-pathway dictionary
     pathways_of = (
-        df_main.groupby("gene_id")["pathway_id"]
+        df_main.groupby(GENE_ID_COL)[PATHWAY_ID_COL]
         .apply(set)
         .to_dict()
     )
+
 
     # Find and save common pathways
     top_genes, common = common_pathways(
@@ -1101,14 +1481,12 @@ def main():
     print("\nSelected Genes:", top_genes)
     print("Common Pathways:", common)
 
-    # Select the top 3 genes
-    top3_genes = ranked_genes.head(3)
-    contents = {}
+    top3_genes = ranked_genes.head(N_VENN_GENES)
 
-    for index, row in top3_genes.iterrows():
-        gene_id = row["GENE_ID"]
-        gene_symbol = row["GENE_SYMBOL"]
-        contents[gene_symbol] = pathways_of[gene_id]
+    contents = dict(zip(
+        top3_genes[GENE_RANK_COLUMNS[1]],
+        top3_genes[GENE_RANK_COLUMNS[0]].map(pathways_of)
+    ))
 
     # Generate and save the Venn diagram
     plot_venn3(
@@ -1159,6 +1537,7 @@ def main():
     df_groups = groups_table(groups, pathway_names)
     df_groups.to_csv(out_dir / PATHWAY_GROUPS_FILENAME, index=False)
 
+
 # Hani Park - Individual Feature
     # Calculate Jaccard rankings
     jaccard_df = rank_pathways_by_jaccard(genes_of_filtered)
@@ -1168,7 +1547,7 @@ def main():
     comparison_df = compare_overlap_rankings(df_crosstalk_filtered, jaccard_df)
 
     # Classify pathway pairs
-    classified_df = classify_overlap_pairs(comparison_df)
+    classified_df = classify_overlap_pairs(comparison_df, quantile=OVERLAP_QUANTILE)
     classified_df.to_csv(out_dir / OVERLAP_COMPARISON_FILENAME, index=False)
 
     # Display the largest rank discrepancies
@@ -1185,9 +1564,10 @@ def main():
     print(classified_df["CATEGORY"].value_counts())
 
     # Generate figures
-    plot_comparison(classified_df, out_dir)
+    plot_comparison(classified_df, out_dir, quantile=OVERLAP_QUANTILE)
 
 
+# 6. Tests
 # TEST FUNCTIONS -------------------------------------------------------
 
 # Ian McCue - Required Tasks
@@ -1479,19 +1859,39 @@ def test_plot_venn3(tmp_path):
 
 
 # Hani Park - Individual Feature
-def test_jaccard_feature():
+def test_calculate_jaccard():
     """
-    Test Jaccard calculations, pathway filtering, ranking comparison, and classification.
+    Test Jaccard similarity using hand-worked examples.
 
     Author: Hani Park
     """
-    # Test basic Jaccard calculations
-    assert calculate_jaccard({"A", "B", "C"}, {"B", "C", "D"}) == 0.5
-    assert calculate_jaccard({"A", "B"}, {"A", "B"}) == 1.0
-    assert calculate_jaccard({"A", "B"}, {"C", "D"}) == 0.0
+    # Intersection = 2, union = 4
+    # Jaccard = 2 / 4 = 0.5
+    assert calculate_jaccard(
+        {"A", "B", "C"}, {"B", "C", "D"}
+    ) == 0.5
+
+    # Identical sets: 2 / 2 = 1.0
+    assert calculate_jaccard(
+        {"A", "B"}, {"A", "B"}
+    ) == 1.0
+
+    # Disjoint sets: 0 / 4 = 0.0
+    assert calculate_jaccard(
+        {"A", "B"}, {"C", "D"}
+    ) == 0.0
+
+    # Both sets empty: defined as 0.0
     assert calculate_jaccard(set(), set()) == 0.0
 
-    # Test pathway ranking
+
+def test_overlap_rankings():
+    """
+    Test Jaccard rankings, overview exclusion,
+    and rank differences using hand-worked examples.
+
+    Author: Hani Park
+    """
     pathway_genes = {
         "hsa00010": {"A", "B", "C", "D"},
         "hsa00020": {"A", "B", "E", "F"},
@@ -1501,31 +1901,78 @@ def test_jaccard_feature():
 
     jaccard_df = rank_pathways_by_jaccard(pathway_genes)
 
-    # Three valid pathway pairs
+    # A-B: Jaccard = 2/6, rank = 3
+    # A-C: Jaccard = 2/4, rank = 1
+    # B-C: Jaccard = 2/4, rank = 1
+    # All pairs share two genes, so raw ranks = 1, 1, 1
+
     assert len(jaccard_df) == 3
 
-    # Overview pathway should be excluded
     assert "hsa01100" not in jaccard_df["PATHWAY_ID1"].values
     assert "hsa01100" not in jaccard_df["PATHWAY_ID2"].values
 
-    # Test highest Jaccard index
-    assert jaccard_df.iloc[0]["JACCARD_INDEX"] == 0.5
+    np.testing.assert_allclose(
+        jaccard_df["JACCARD_INDEX"],
+        [0.5, 0.5, 2 / 6]
+    )
 
-    # Test rank comparison
-    raw_df = jaccard_df[["PATHWAY_ID1", "PATHWAY_ID2", "NUMBER_OF_OVERLAPPING_GENES"]].copy()
-    comparison_df = compare_overlap_rankings(raw_df, jaccard_df)
+    assert list(jaccard_df["JACCARD_RANK"]) == [1, 1, 3]
+
+    # Independently construct the expected raw overlap table
+    raw_df = pd.DataFrame({
+        "PATHWAY_ID1": ["hsa00010", "hsa00010", "hsa00020"],
+        "PATHWAY_ID2": ["hsa00020", "hsa00030", "hsa00030"],
+        "NUMBER_OF_OVERLAPPING_GENES": [2, 2, 2]
+    })
+
+    comparison_df = compare_overlap_rankings(
+        raw_df, jaccard_df
+    )
+
+    # Rank difference = raw rank - Jaccard rank
+    # A-B: 1 - 3 = -2
+    # A-C: 1 - 1 = 0
+    # B-C: 1 - 1 = 0
 
     assert len(comparison_df) == 3
-    assert comparison_df["ABS_RANK_DIFFERENCE"].max() == 2
+    assert list(comparison_df["RAW_RANK"]) == [1, 1, 1]
+    assert list(comparison_df["RANK_DIFFERENCE"]) == [-2, 0, 0]
+    assert list(comparison_df["ABS_RANK_DIFFERENCE"]) == [2, 0, 0]
 
-    # Test classification
-    classified_df = classify_overlap_pairs(comparison_df)
 
-    assert len(classified_df) == 3
-    assert classified_df["CATEGORY"].notna().all()
+def test_classify_overlap_pairs():
+    """
+    Test all four overlap categories using
+    hand-worked quantile thresholds.
 
-    print("\nAll Jaccard feature tests passed.")
+    Author: Hani Park
+    """
+    comparison_df = pd.DataFrame({
+        "NUMBER_OF_OVERLAPPING_GENES": [10, 10, 2, 2],
+        "JACCARD_INDEX": [0.8, 0.1, 0.8, 0.1]
+    })
 
+    result = classify_overlap_pairs(
+        comparison_df,
+        quantile=0.75
+    )
+
+    # Sorted raw counts: [2, 2, 10, 10]
+    # 75th percentile = 10
+    #
+    # Sorted Jaccard indices: [0.1, 0.1, 0.8, 0.8]
+    # 75th percentile = 0.8
+    #
+    # Values >= the threshold are classified as high.
+
+    expected = [
+        "High Raw / High Jaccard",
+        "High Raw / Low Jaccard",
+        "Low Raw / High Jaccard",
+        "Low Raw / Low Jaccard"
+    ]
+
+    assert list(result["CATEGORY"]) == expected
 
 if __name__ == "__main__":
     main()
