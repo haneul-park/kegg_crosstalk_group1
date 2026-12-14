@@ -46,15 +46,28 @@ import networkx as nx
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_OUT_DIR  = Path("output")
 
-KEGG_FILES = [
-        ("pathways.tsv", "https://rest.kegg.jp/list/pathway/hsa"),
-        ("links.tsv",    "https://rest.kegg.jp/link/pathway/hsa"), 
-        ("genes.tsv",    "https://rest.kegg.jp/list/hsa")
-    ] 
-
 PATHWAYS_FILENAME = "pathways.tsv"
 LINKS_FILENAME    = "links.tsv"
 GENES_FILENAME    = "genes.tsv"
+
+# KEGG REST endpoints (project instructions) and the file each one is saved to
+KEGG_FILES = [
+    (PATHWAYS_FILENAME, "https://rest.kegg.jp/list/pathway/hsa"),
+    (LINKS_FILENAME,    "https://rest.kegg.jp/link/pathway/hsa"),
+    (GENES_FILENAME,    "https://rest.kegg.jp/list/hsa"),
+]
+
+# Merged table (Task 1): output file and the column names required by the project
+MERGED_FILENAME = "KEGG_merged.csv"
+MERGED_COLUMNS = {
+    "gene_id": "GENE_ID",
+    "gene_name": "GENE_SYMBOL",
+    "pathway_id": "PATHWAY_ID",
+    "pathway_name": "PATHWAY_NAME",
+}
+
+# Individual Feature (Ian McCue) - output file
+GENE_LINK_RANK_FILENAME = "ranked_KEGG_genes_links_to_metabolism.csv"
 
 ###############################################################################################
 # Configuration variables - Task C and Individual Feature (instead of hard-coding)
@@ -125,7 +138,10 @@ def download_kegg(data_dir):
     Download KEGG data files 
 
     Parameters:
-    data_dir (str): The directory where KEGG data files will be downloaded.
+    data_dir (str or Path): The directory where KEGG data files will be downloaded.
+
+    Returns:
+    dict: Maps "pathways", "links" and "genes" to the Path of each downloaded file.
     """
     if data_dir is None:
         raise ValueError("data_dir cannot be empty. Please provide a valid directory path.") #Provides clear guidance on a common error of forgotten input. 
@@ -168,10 +184,11 @@ def read_genes(genes):
     Read the KEGG genes.tsv file into a pandas DataFrame.
 
     Parameters:
-    data_dir (str): The directory where KEGG data files are located.
+    genes (str or Path): Path to genes.tsv.
+
 
     Returns:
-    Dictionary created from pandas dataframe 
+    dict: Maps gene IDs (e.g. "hsa:3073") to gene symbols (e.g. "HEXA").
     """
     genes = Path(genes)
     if not genes.exists():
@@ -198,10 +215,10 @@ def read_pathways(pathways):
     Read the KEGG pathways.tsv file into a pandas DataFrame.
 
     Parameters:
-    data_dir (str): The directory where KEGG data files are located.
+    pathways (str or Path): Path to pathways.tsv.
 
     Returns:
-    Dictionary converted from pandas dataframe 
+    dict: Maps pathway IDs (e.g. "hsa00511") to pathway names. 
     """
     pathways = Path(pathways)
     if not pathways.exists():
@@ -227,10 +244,10 @@ def read_links(links):
     Read the KEGG links.tsv file into a pandas DataFrame.
 
     Parameters:
-    data_dir (str): The directory where KEGG data files are located.
+    links (str or Path): Path to links.tsv.
 
     Returns:
-    pd.DataFrame: A DataFrame containing the links data.
+    pd.DataFrame: Columns gene_id and pathway_id ("path:" removed), one row per gene and pathway.
     """
     links = Path(links)
 
@@ -1386,8 +1403,8 @@ def main():
 # Set up input and output directory paths
     # python3 Team1_Project2.py data_dir out_dir  
 
-    data_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data")
-    out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("output")
+    data_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_DATA_DIR
+    out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUT_DIR
 
     # Create directories if they do not exist
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -1406,12 +1423,12 @@ def main():
 
     df_main = links_df[["gene_id", "gene_name", "pathway_id", "pathway_name"]]
 
-    print(df_main.head())  #Quick Sanity check 
-    df_main.to_csv(out_dir / "kegg_master.csv", index=False) #Full data frame is sometimes easier to visualize than the terminal 
-
     if df_main.empty:
-        raise ValueError(f"{df_main} Part A failure. Check this section for relevant errors.")  #Makes it easier to let you guys know if I need to fix something :) 
+        raise ValueError("Merged KEGG table is empty. Check the files read in Part A.")
 
+    df_merged = df_main.rename(columns=MERGED_COLUMNS)
+    print(df_merged.head())
+    df_merged.to_csv(out_dir / MERGED_FILENAME, index=False)
   
 # Part B:
 
@@ -1514,7 +1531,7 @@ def main():
 # FEATURES -------------------------------------------------------
 # Ian McCue
     ranked_df = gene_link_rank(df_filtered)
-    ranked_df.to_csv(out_dir / "ranked_KEGG_genes_links_to_metabolism.csv", index=False)
+    ranked_df.to_csv(out_dir / GENE_LINK_RANK_FILENAME, index=False)
 
     print("\nTop 5 Disease-Metabolism Linkage Genes:")
     print(ranked_df.head(5))
