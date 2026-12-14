@@ -39,6 +39,24 @@ import matplotlib.pyplot as plt
 from matplotlib_venn import venn3
 import networkx as nx
 ###############################################################################################
+# Configuration Variables - Task A 
+# Ian McCue
+# Task 1 - Data Import 
+
+DEFAULT_DATA_DIR = Path("data")
+DEFAULT_OUT_DIR  = Path("output")
+
+KEGG_FILES = [
+        ("pathways.tsv", "https://rest.kegg.jp/list/pathway/hsa"),
+        ("links.tsv",    "https://rest.kegg.jp/link/pathway/hsa"), 
+        ("genes.tsv",    "https://rest.kegg.jp/list/hsa")
+    ] 
+
+PATHWAYS_FILENAME = "pathways.tsv"
+LINKS_FILENAME    = "links.tsv"
+GENES_FILENAME    = "genes.tsv"
+
+###############################################################################################
 # Configuration variables - Task C and Individual Feature (instead of hard-coding)
 # Hani Park
 # Task 4 - Gene ranking
@@ -103,6 +121,7 @@ MIN_SHARED_GENES = 5
 
 def download_kegg(data_dir):
     """
+    Author: Ian McCue
     Download KEGG data files 
 
     Parameters:
@@ -114,13 +133,7 @@ def download_kegg(data_dir):
     data_dir = Path(data_dir) #Creating data_dir as a Path object avoids extra code and easier manipulation of downloaded files
     data_dir.mkdir(parents=True, exist_ok=True) #Prevents direcotry over writing and saves user need to create the directory manually.
     
-    end_points = [
-        ("pathways.tsv", "https://rest.kegg.jp/list/pathway/hsa"),
-        ("links.tsv",    "https://rest.kegg.jp/link/pathway/hsa"), 
-        ("genes.tsv",    "https://rest.kegg.jp/list/hsa")
-    ] #Created as a tuple instead of dictionary to make writing the for loop slightly easier. 
-
-    for file_name, url in end_points:
+    for file_name, url in KEGG_FILES:
         file_path = data_dir / file_name
         if file_path.exists():
             print(f"{file_name} already exists. Skipping download.")
@@ -128,14 +141,11 @@ def download_kegg(data_dir):
             urllib.request.urlretrieve(url, file_path)  # Standard library handles Path objects natively
             print(f"Successfully downloaded {file_name} to {file_path}.")
 
-    pathways_file = data_dir / "pathways.tsv"
-    links_file = data_dir / "links.tsv"
-    genes_file = data_dir / "genes.tsv"
-
-    return {"pathways": pathways_file, "links": links_file, "genes": genes_file} #Nested the directory inside a dictionary for easier calling in functoins and main 
+    return {"pathways": data_dir / PATHWAYS_FILENAME, "links": data_dir / LINKS_FILENAME, "genes": data_dir / GENES_FILENAME} #Nested the directory inside a dictionary for easier calling in functoins and main 
 
 def parse_gene_symbols(gene_name):
     """
+    Author: Ian McCue
     Parse gene symbols from the KEGG genes.tsv file.
 
     Parameters:
@@ -154,13 +164,14 @@ def parse_gene_symbols(gene_name):
 
 def read_genes(genes):
     """
+    Author: Ian McCue
     Read the KEGG genes.tsv file into a pandas DataFrame.
 
     Parameters:
     data_dir (str): The directory where KEGG data files are located.
 
     Returns:
-    pd.DataFrame: A DataFrame containing the genes data.
+    Dictionary created from pandas dataframe 
     """
     genes = Path(genes)
     if not genes.exists():
@@ -183,17 +194,18 @@ def read_genes(genes):
 
 def read_pathways(pathways):
     """
+    Author: Ian McCue
     Read the KEGG pathways.tsv file into a pandas DataFrame.
 
     Parameters:
     data_dir (str): The directory where KEGG data files are located.
 
     Returns:
-    pd.DataFrame: A DataFrame containing the pathways data.
+    Dictionary converted from pandas dataframe 
     """
     pathways = Path(pathways)
     if not pathways.exists():
-            raise ValueError(f"{pathways} does not exist. Check download_kegg function to ensure genes.tsv is downloaded correctly.") 
+            raise ValueError(f"{pathways} does not exist. Check download_kegg function to ensure pathways.tsv is downloaded correctly.") 
     
     df_pathways = pd.read_csv(
         pathways,
@@ -211,6 +223,7 @@ def read_pathways(pathways):
 
 def read_links(links):
     """
+    Author: Ian McCue
     Read the KEGG links.tsv file into a pandas DataFrame.
 
     Parameters:
@@ -645,8 +658,10 @@ Research Question: What metabolic genes across all disease categories act as sig
 
 Background: Certain genes play larger roles than others in a multitude of diseases. Understanding which candidates play a larger role across disease types
 is vital knowledge for pan-therapeutic strategies in the clinic. A signalling hub in the KEGG dataset is defined as the combination of links per metabolic pathway and disease pathway,
-mathematically defined as the multiplicative sum of the number of pathways in both sets. Computing and ranking the number of genes by total links produces an indexable list of all major genes
-and their potential as broad treatment avenues for all known KEGG disease signalling pathways.
+mathematically defined as the multiplicative sum of the number of pathways in both sets. Computing and ranking the number of genes by total links produces an indexable list of all major genes.
+
+Motivation: Understanding genes that have high links between metabolism and disease pathways will uncover broad spectrum targets for therapuetics across diseases, leading to 
+"pan" effective medications that target central metabolic disruptions across disease types.
 
 AI Disclaimer: Google Gemini was employed in consultation of this idea's relvance and adherence to project insturctions, in addition to coding support for syntax and debugging. Outputs were checked by prompts
 requesting explanation of strategy choice and alternatives. 
@@ -1370,8 +1385,9 @@ def main():
 
 # Set up input and output directory paths
     # python3 Team1_Project2.py data_dir out_dir  
-    data_dir = Path(sys.argv[1]) 
-    out_dir = Path(sys.argv[2])
+
+    data_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data")
+    out_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("output")
 
     # Create directories if they do not exist
     data_dir.mkdir(parents=True, exist_ok=True)
