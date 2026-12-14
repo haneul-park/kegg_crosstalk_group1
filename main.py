@@ -134,7 +134,6 @@ MIN_SHARED_GENES = 5
 
 def download_kegg(data_dir):
     """
-    Author: Ian McCue
     Download KEGG data files 
 
     Parameters:
@@ -142,6 +141,8 @@ def download_kegg(data_dir):
 
     Returns:
     dict: Maps "pathways", "links" and "genes" to the Path of each downloaded file.
+
+    Author: Ian McCue
     """
     if data_dir is None:
         raise ValueError("data_dir cannot be empty. Please provide a valid directory path.") #Provides clear guidance on a common error of forgotten input. 
@@ -161,7 +162,6 @@ def download_kegg(data_dir):
 
 def parse_gene_symbols(gene_name):
     """
-    Author: Ian McCue
     Parse gene symbols from the KEGG genes.tsv file.
 
     Parameters:
@@ -169,6 +169,8 @@ def parse_gene_symbols(gene_name):
 
     Returns:
     primary_gene_name: A string of the primary (first) gene name in gene.tsv
+
+    Author: Ian McCue
     """
     if not isinstance(gene_name, str):
         raise ValueError("gene_name is empty, check gene.tsv file") #draws users attention to issues with gene.tsv name column if empty 
@@ -180,7 +182,6 @@ def parse_gene_symbols(gene_name):
 
 def read_genes(genes):
     """
-    Author: Ian McCue
     Read the KEGG genes.tsv file into a pandas DataFrame.
 
     Parameters:
@@ -189,6 +190,8 @@ def read_genes(genes):
 
     Returns:
     dict: Maps gene IDs (e.g. "hsa:3073") to gene symbols (e.g. "HEXA").
+
+    Author: Ian McCue
     """
     genes = Path(genes)
     if not genes.exists():
@@ -211,7 +214,6 @@ def read_genes(genes):
 
 def read_pathways(pathways):
     """
-    Author: Ian McCue
     Read the KEGG pathways.tsv file into a pandas DataFrame.
 
     Parameters:
@@ -219,6 +221,8 @@ def read_pathways(pathways):
 
     Returns:
     dict: Maps pathway IDs (e.g. "hsa00511") to pathway names. 
+
+    Author: Ian McCue
     """
     pathways = Path(pathways)
     if not pathways.exists():
@@ -240,7 +244,6 @@ def read_pathways(pathways):
 
 def read_links(links):
     """
-    Author: Ian McCue
     Read the KEGG links.tsv file into a pandas DataFrame.
 
     Parameters:
@@ -248,6 +251,8 @@ def read_links(links):
 
     Returns:
     pd.DataFrame: Columns gene_id and pathway_id ("path:" removed), one row per gene and pathway.
+   
+    Author: Ian McCue
     """
     links = Path(links)
 
